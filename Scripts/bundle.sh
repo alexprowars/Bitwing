@@ -27,7 +27,17 @@ if [[ "${BITWING_DISTRIBUTION:-}" == 1 ]]; then
     test "${CODE_SIGN_IDENTITY:-}" = "-"
     /usr/libexec/PlistBuddy -c "Merge Scripts/Release/Updates.plist" "$app/Contents/Info.plist"
     mkdir -p "$app/Contents/Frameworks"
-    ditto --arch arm64 "$1/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+    framework="$app/Contents/Frameworks/Sparkle.framework"
+    ditto "$1/Sparkle.framework" "$framework"
+    # Thin the nested helpers as well as the framework, then verify Sparkle's own signature.
+    while IFS= read -r -d '' executable; do
+        architectures="$(xcrun lipo -archs "$executable")"
+        echo "Packaging ${executable#"$framework/"} ($architectures)"
+        if [[ "$architectures" == *x86_64* ]]; then
+            xcrun lipo "$executable" -thin arm64 -output "$executable"
+        fi
+    done < <(find "$framework" -type f -perm -111 -print0)
+    codesign --verify --deep --strict "$framework"
     install -m 644 .build/distribution/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
     xcrun strip -S "$app/Contents/MacOS/$name"
 fi
