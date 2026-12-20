@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+
+name="$(plutil -extract CFBundleExecutable raw Resources/Info.plist)"
+app="${2:-$PWD/build/$name.app}"
+binary="$1/$name"
+archs="$(xcrun lipo -archs "$binary")"
+minimum="$(xcrun vtool -show-build "$binary" | awk '$1 == "minos" {print $2}')"
+if [[ "$archs" != arm64 || "$minimum" != "$(plutil -extract LSMinimumSystemVersion raw Resources/Info.plist)" ]]; then
+    printf 'Неподходящий исполняемый файл (%s, macOS %s). Проверьте архитектуру и версию в Info.plist.\n' "$archs" "$minimum" >&2
+    exit 1
+fi
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+for language in ru en; do
+    plutil -lint "Resources/$language.lproj/"*.strings
+    mkdir -p "$app/Contents/Resources/$language.lproj"
+    install -m 644 "Resources/$language.lproj/"*.strings "$app/Contents/Resources/$language.lproj/"
+done
+xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
+    --platform macosx --minimum-deployment-target "$minimum" --target-device mac \
+    --app-icon AppIcon --output-partial-info-plist .build/AppIcon.plist \
+    --output-format human-readable-text --warnings --notices
+install -m 755 "$binary" "$app/Contents/MacOS/$name"
+install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Merge .build/AppIcon.plist" "$app/Contents/Info.plist"
+if [[ "${BITWING_DISTRIBUTION:-}" == 1 ]]; then
+    test "${CODE_SIGN_IDENTITY:-}" = "-"
+    /usr/libexec/PlistBuddy -c "Merge Scripts/Release/Updates.plist" "$app/Contents/Info.plist"
+    mkdir -p "$app/Contents/Frameworks"
+    ditto --arch arm64 "$1/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+    install -m 644 .build/distribution/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
+    xcrun strip -S "$app/Contents/MacOS/$name"
+fi
+plutil -lint "$app/Contents/Info.plist"
+bash Scripts/extensions.sh "$app" "$minimum" "$1"
+printf 'Готово  %s\n' "$app"

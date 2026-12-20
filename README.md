@@ -1,0 +1,63 @@
+<p align="center">
+  <img src="Docs/Bitwing.png" width="104" height="104" alt="">
+</p>
+
+<h1 align="center">Bitwing</h1>
+
+<p align="center">
+  A native macOS app for managing qBittorrent on your NAS or server.
+</p>
+
+<p align="center">
+  <a href="https://github.com/alexprowars/Bitwing/releases">Releases</a> ·
+  <a href="#get-started">Get started</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/Screenshots/transfers-dark.png">
+  <img src="Docs/Screenshots/transfers-light.png" width="100%" alt="Bitwing showing the torrent queue and individual file priorities for a 4K footage collection">
+</picture>
+
+Bitwing connects to qBittorrent through its Web API. Your server keeps downloading and seeding even when your Mac is asleep. The SwiftUI and AppKit interface is available in English and Russian.
+
+## Highlights
+
+- **Manage multiple servers.** Switch between profiles or choose **All Servers** to see every transfer in one list.
+- **Choose what to download.** Drag in one or more `.torrent` files or open a magnet link. Pick a server, check free space, and set file priorities before starting.
+- **Organize the queue.** Move torrents up or down, set speed and seeding limits, and apply categories or tags in bulk.
+- **Find new torrents.** Search with your server’s plugins or set up RSS rules for automatic downloads.
+- **Check the menu bar.** See live speeds and time remaining without opening the main window. Turn on notifications to know when downloads finish.
+- **Save files to your Mac.** Select finished files in the **Content** tab and choose **Save to Mac…** (qBittorrent 5.3.1+).
+
+| Select files and set priorities | Monitor transfer speeds |
+| :---: | :---: |
+| [![Add Torrent with selected audio files and folders](Docs/Screenshots/add-torrent.png)](Docs/Screenshots/add-torrent.png) | [![Statistics showing download and upload speeds over 15 minutes](Docs/Screenshots/statistics.png)](Docs/Screenshots/statistics.png) |
+
+## Get started
+
+You’ll need an Apple silicon Mac running **macOS Tahoe 26 or later** and **qBittorrent 5.2+** with the Web UI enabled for API access.
+
+### Install from a DMG
+
+Open the disk image, drag Bitwing to **Applications**, eject the image, and open the installed copy. Download only from [GitHub Releases](https://github.com/alexprowars/Bitwing/releases). Each release includes a SHA-256 checksum.
+
+The app is signed ad hoc and has no Apple notarization. If macOS cannot verify the developer, first confirm you trust the download. After the first launch attempt, go to **System Settings → Privacy & Security → Open Anyway**. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+
+Use **Bitwing → Check for Updates…** to check for a new release. Sparkle verifies the update feed and disk image. You can enable automatic checks in **Settings → General**.
+
+### Connect
+
+1. Paste your HTTPS URL into **Host**. Include any reverse proxy path, as in `https://nas.example.org/qbt/`. Leave off `/api/v2`.
+2. Enter your **API key** or use your qBittorrent username and password. Click **Connect**. Bitwing stores your credentials in macOS Keychain.
+3. Press **⌘N** to add a torrent or **⇧⌘,** to connect another server.
+
+## Build from source
+
+With Xcode installed, run these commands from the project directory.
+
+```sh
+make app
+open build/Bitwing.app
+```
+
+Run `make test` to test against simulated server responses. Local builds include the desktop widget, which needs a shared App Group and an Apple Development signing identity. The ad hoc DMG omits the widget. See the [packaging guide](Scripts/Release/README.md) for build and signing details.
