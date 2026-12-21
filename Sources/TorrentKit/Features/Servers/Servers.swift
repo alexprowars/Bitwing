@@ -8,6 +8,10 @@ package enum Authentication: Codable, Equatable, Sendable {
 }
 
 package struct Connection: Codable, Identifiable, Equatable, Sendable {
+    // Missing on older profiles. Even a remote profile at 127.0.0.1 belongs to the user.
+    package enum Backend: String, Codable, Sendable { case qbittorrentNox }
+    package let backend: Backend?
+    package var isLocal: Bool { backend != nil }
     package let id: UUID
     package let name: String
     package let base: URL
@@ -15,7 +19,8 @@ package struct Connection: Codable, Identifiable, Equatable, Sendable {
     package let headers: [String: String]
     package let autoConnect: Bool
 
-    package var title: String { name.isEmpty ? (base.host ?? base.absoluteString) : name }
+    package var title: String { name.isEmpty ? (isLocal ? L("Этот Mac") : base.host ?? base.absoluteString) : name }
+    package var location: String { isLocal ? L("Этот Mac") + " · qbittorrent-nox" : base.absoluteString }
     package var usesLogin: Bool {
         if case .standard = authentication { return true }
         return false
@@ -64,8 +69,29 @@ package struct Connection: Codable, Identifiable, Equatable, Sendable {
         try self.init(base: Self.address(address), authentication: .apiKey(key))
     }
 
+    // Only the engine manager knows the actual port. It changes on every launch.
+    private static let loopback = URL(string: "http://127.0.0.1")!
+
+    package static func local(name: String, autoConnect: Bool) throws -> Connection {
+        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var rng = SystemRandomNumberGenerator()
+        let key = "qbt_" + String((0..<28).map { _ in alphabet.randomElement(using: &rng)! })
+        return try Connection(name: name, base: loopback, authentication: .apiKey(key),
+                              autoConnect: autoConnect, allowHTTP: true, backend: .qbittorrentNox)
+    }
+
+    package func renamed(_ name: String, autoConnect: Bool) throws -> Connection {
+        try Connection(id: id, name: name, base: base, authentication: authentication, headers: headers,
+                       autoConnect: autoConnect, allowHTTP: base.scheme == "http", backend: backend)
+    }
+
     package init(id: UUID = UUID(), name: String = "", base: URL, authentication: Authentication,
-                 headers: [String: String] = [:], autoConnect: Bool = true, allowHTTP: Bool = false) throws {
+                 headers: [String: String] = [:], autoConnect: Bool = true, allowHTTP: Bool = false,
+                 backend: Backend? = nil) throws {
+        if backend != nil {
+            guard base == Self.loopback, headers.isEmpty, case .apiKey = authentication else { throw ClientError.address }
+        }
+        self.backend = backend
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.base = try Self.address(base.absoluteString, allowHTTP: allowHTTP)
@@ -119,7 +145,8 @@ package struct ServerBook: Codable, Sendable {
             guard !book.profiles.contains(where: { $0.id == server.id }) else { throw ClientError.response }
             let checked = try Connection(id: server.id, name: server.name, base: server.base,
                                          authentication: server.authentication, headers: server.headers,
-                                         autoConnect: server.autoConnect, allowHTTP: server.base.scheme == "http")
+                                         autoConnect: server.autoConnect, allowHTTP: server.base.scheme == "http",
+                                         backend: server.backend)
             book.save(checked, select: server.id == saved.selectedID)
         }
         return book

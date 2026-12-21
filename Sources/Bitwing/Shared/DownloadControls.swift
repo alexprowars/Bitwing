@@ -1,6 +1,18 @@
 import SwiftUI
 import TorrentKit
 
+@MainActor
+enum MacFolder {
+    static func choose(starting: URL) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = starting
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
 struct FolderField: View {
     let api: API?
     @Binding var path: String
@@ -10,8 +22,15 @@ struct FolderField: View {
     var body: some View {
         HStack(spacing: 5) {
             TextField(placeholder, text: $path)
-            Button(L("Выбрать папку на сервере"), systemImage: "folder") { browse = true }
-                .labelStyle(.iconOnly).disabled(api == nil).help(L("Выбрать папку на сервере"))
+            let label = api?.isLocal == true ? L("Папка на этом Mac") : L("Выбрать папку на сервере")
+            Button(label, systemImage: "folder") {
+                if api?.isLocal == true {
+                    let current = path.isEmpty ? initial : path
+                    if let folder = MacFolder.choose(starting: current.hasPrefix("/") ? URL(filePath: current) : .downloadsDirectory) {
+                        path = folder.path
+                    }
+                } else { browse = true }
+            }.labelStyle(.iconOnly).disabled(api == nil).help(label)
         }
         .sheet(isPresented: $browse) {
             if let api {

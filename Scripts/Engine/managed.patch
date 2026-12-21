@@ -1,0 +1,36 @@
+--- src/app/main.cpp
++++ src/app/main.cpp
+@@ -48,6 +48,7 @@
+ #include <QCoreApplication>
+ #include <QString>
+ #include <QThread>
++#include <QTimer>
+
+ #ifndef DISABLE_GUI
+ // GUI-only includes
+@@ -319,6 +320,25 @@
+ #endif
+
+         registerSignalHandlers();
++
++        // Bitwing, 2026-12-21. Keep the managed listener local even if Qt
++        // recovers an older settings file. Exit normally if the owner crashes.
++        const int parent = qEnvironmentVariableIntValue("BITWING_PARENT_PID");
++        QTimer ownerCheck;
++        if (parent > 1)
++        {
++            if (::getppid() != parent)
++                return EXIT_FAILURE;
++            Preferences::instance()->setWebUIAddress(u"127.0.0.1"_s);
++            Preferences::instance()->setWebUILocalAuthEnabled(true);
++            Preferences::instance()->setWebUIAuthSubnetWhitelistEnabled(false);
++            Preferences::instance()->setUPnPForWebUIPort(false);
++            QObject::connect(&ownerCheck, &QTimer::timeout, app.get(), [parent]
++            {
++                if (::getppid() != parent) QCoreApplication::quit();
++            });
++            ownerCheck.start(2s);
++        }
+
+         return app->exec();
+     }

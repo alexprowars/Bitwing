@@ -242,7 +242,7 @@ extension PreferencePage {
         ]),
     ])
 
-    private static let webUI = Self("Веб-интерфейс", "globe", [
+    static let webUI = Self("Веб-интерфейс", "globe", [
         .init("Доступ к Web UI и API",
               note: "Изменение адреса, порта или HTTPS может прервать связь с Bitwing. Профиль подключения на Mac останется прежним.", [
             .init("web_ui_address", "Адрес для прослушивания", .text),

@@ -56,7 +56,7 @@ extension API {
         config.timeoutIntervalForRequest = 90
         let stream = URLSession(configuration: config)
         defer { stream.finishTasksAndInvalidate() }
-        let (temp, response) = try await stream.download(for: request, delegate: FileProgressDelegate(report))
+        let (temp, response) = try await stream.download(for: routed(request), delegate: FileProgressDelegate(report))
         let fs = FileManager.default
         defer { try? fs.removeItem(at: temp) }
         guard let http = response as? HTTPURLResponse else { throw ClientError.response }

@@ -4,6 +4,57 @@ import Foundation
 
 private let key = "qbt_" + String(repeating: "Z", count: 28)
 
+@Test func managedServerKeepsItsIdentityAndNeverTakesOverExistingLoopbackConnections() async throws {
+    let remote = try Connection(base: #require(URL(string: "http://127.0.0.1:8080")),
+                                authentication: .apiKey(key), allowHTTP: true)
+    var book = ServerBook()
+    book.save(remote, select: true)
+    let legacy = try JSONEncoder().encode(book)
+    #expect(!String(decoding: legacy, as: UTF8.self).contains("backend"))
+    #expect(try ServerBook.decode(legacy).startup?.isLocal == false)
+    let local = try Connection.local(name: "Mac", autoConnect: true)
+    let other = try Connection.local(name: "Mac", autoConnect: false)
+    #expect(local.authentication != other.authentication)
+    book.save(local, select: true)
+    let restored = try ServerBook.decode(JSONEncoder().encode(book))
+    #expect(restored.profiles == [remote, local])
+    let restoredServer = try #require(restored.startup)
+    var draft = ServerDraft(restoredServer)
+    draft.host = "external.invalid"
+    draft.name = "Work"
+    let edited = try draft.connection()
+    #expect(edited.id == local.id && edited.authentication == local.authentication && edited.isLocal)
+    #expect(edited.base == local.base && edited.name == "Work")
+    #expect(throws: ClientError.address) {
+        try Connection(base: remote.base, authentication: .apiKey(key), allowHTTP: true, backend: .qbittorrentNox)
+    }
+    #expect(throws: ClientError.address) {
+        try Connection(base: local.base, authentication: .anonymous, allowHTTP: true, backend: .qbittorrentNox)
+    }
+    let noEngine = API(local)
+    do { _ = try await noEngine.routed(noEngine.request("app/version")); Issue.record("Missing engine was ignored") }
+    catch ClientError.address {}
+    let client = API(local, localPort: { _ in 55432 })
+    let request = try await client.routed(client.request("sync/maindata", query: [.init(name: "rid", value: "123")]))
+    #expect(request.url?.absoluteString == "http://127.0.0.1:55432/api/v2/sync/maindata?rid=123")
+    #expect(request.value(forHTTPHeaderField: "Referer") == "http://127.0.0.1:55432/")
+    let existing = API(remote, localPort: { _ in throw ClientError.address })
+    #expect(try await existing.routed(existing.request("app/version")).url?.port == 8080)
+}
+
+@Test func managedServerRejectsWebUIChangesEvenFromAnotherDraft() async throws {
+    let json = Data(#"{"web_ui_address":"127.0.0.1","save_path":"/tmp","web_ui_upnp":false}"#.utf8)
+    let prefs = try JSONDecoder().decode(ServerPreferences.self, from: json)
+    let local = PreferenceDraft(prefs.excludingManagedSettings())
+    #expect(local.text("web_ui_address").isEmpty && local.text("save_path") == "/tmp")
+    var changes = PreferenceDraft(prefs)
+    changes.set("web_ui_address", "*")
+    changes.set("web_ui_upnp", "true")
+    let client = API(try .local(name: "", autoConnect: false), localPort: { _ in throw ClientError.response })
+    do { _ = try await client.apply(changes); Issue.record("Exposed a managed listener") }
+    catch ClientError.address {}
+}
+
 @Test func importsLegacyConnectionAndKeepsProfilesSeparate() throws {
     let legacy = try JSONEncoder().encode(["address": "https://home.invalid/qbt", "key": key])
     var book = try ServerBook.decode(legacy)

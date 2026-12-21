@@ -93,7 +93,7 @@ struct Sidebar: View {
                     } label: {
                         if !store.allServers, store.connection?.id == server.id { Label(store.servers.displayName(server), systemImage: "checkmark") }
                         else { Text(store.servers.displayName(server)) }
-                        Text(server.base.absoluteString)
+                        Text(server.location)
                     }
                 }
                 if !store.servers.profiles.isEmpty { Divider() }
@@ -102,7 +102,7 @@ struct Sidebar: View {
                 Button(L("Серверы…"), systemImage: "server.rack") { store.sheet = .connection }
             } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: "server.rack")
+                    Image(systemName: !store.allServers && store.connection?.isLocal == true ? "desktopcomputer" : "server.rack")
                         .font(.title3).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(store.scopeTitle).lineLimit(1).truncationMode(.middle)

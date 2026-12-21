@@ -113,7 +113,7 @@ struct AddSheet: View {
                     }
                 }.frame(maxWidth: 305)
                     .disabled(boundToSourceServer || batch.attempted)
-                    .help(boundToSourceServer ? L("Эта ссылка привязана к серверу источника.") : server.base.absoluteString)
+                    .help(boundToSourceServer ? L("Эта ссылка привязана к серверу источника.") : server.location)
             }
             Divider()
             HStack(alignment: .top, spacing: 20) {
@@ -286,7 +286,7 @@ struct AddSheet: View {
 
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L("Папка на сервере"), systemImage: "folder").font(.headline)
+            Label(server.isLocal ? L("Папка на этом Mac") : L("Папка на сервере"), systemImage: "folder").font(.headline)
             Picker(L("Управление"), selection: $options.management) {
                 Text(L("По настройкам сервера")).tag(ManagementMode.standard)
                 Text(L("Ручное")).tag(ManagementMode.manual)

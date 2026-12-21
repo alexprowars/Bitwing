@@ -98,6 +98,13 @@ package struct ServerPreferences: Decodable, Sendable {
 
     let values: [String: PreferenceValue]
 
+    static let managedKeys = Set(PreferencePage.webUI.groups.flatMap(\.fields).map(\.id))
+    private init(values: [String: PreferenceValue]) { self.values = values }
+
+    func excludingManagedSettings() -> Self {
+        Self(values: values.filter { !Self.managedKeys.contains($0.key) })
+    }
+
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
         var snapshot = [String: PreferenceValue]()

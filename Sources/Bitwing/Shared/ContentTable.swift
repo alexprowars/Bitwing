@@ -7,6 +7,7 @@ struct ContentTable: View {
     let files: [ContentFile]
     let enabled: Bool
     var preview = false
+    var local = false
     var rename: ((FileNode) -> Void)?
     var download: (([ContentFile]) -> Void)?
     let setPriority: (Set<Int>, FilePriority) -> Void
@@ -104,8 +105,9 @@ struct ContentTable: View {
         let indices = FileNode.indices(in: tree, selected: ids)
         let selected = files.filter { indices.contains($0.index) }
         let ready = !selected.isEmpty && selected.allSatisfy(\.readyForMac)
-        return Button(L("Сохранить на Mac…"), systemImage: "arrow.down.to.line") { save(selected) }
-            .disabled(!enabled || !ready).help(ready ? L("Сохранить на Mac…") : L("Выберите полностью загруженные файлы."))
+        let label = local ? L("Показать в Finder") : L("Сохранить на Mac…")
+        return Button(label, systemImage: local ? "magnifyingglass" : "arrow.down.to.line") { save(selected) }
+            .disabled(!enabled || !ready).help(ready ? label : L("Выберите полностью загруженные файлы."))
     }
 
     private func find(_ id: String, in nodes: [FileNode]) -> FileNode? {

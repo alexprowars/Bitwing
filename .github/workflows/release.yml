@@ -11,7 +11,7 @@ permissions:
 jobs:
   package:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       signed: ${{ steps.feed.outputs.signed }}
     steps:
@@ -30,6 +30,8 @@ jobs:
         run: make test
       - name: Build and verify the disk image
         run: make dmg
+      - name: Test the packaged engine in an isolated profile
+        run: BITWING_TEST_ENGINE=1 swift test --triple arm64-apple-macosx26.0 --filter localEngineEndToEnd
       - name: Sign updates for a tagged release when a key is available
         id: feed
         if: github.event_name == 'push' && github.repository == 'alexprowars/Bitwing'
@@ -49,6 +51,9 @@ jobs:
           path: |
             build/Bitwing-*.dmg
             build/Bitwing-*.dmg.sha256
+            build/BitwingEngine-*.zip
+            build/BitwingEngine-source.tar
+            build/BitwingEngine.sha256
             build/releases/*/appcast.xml
           if-no-files-found: error
 
@@ -68,6 +73,8 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --name Bitwing-arm64 --dir files
           cd files
           sha256sum --check Bitwing-*.dmg.sha256
+          sha256sum --check BitwingEngine.sha256
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
             --title "Bitwing ${GITHUB_REF_NAME#v}" --generate-notes \
-            Bitwing-*.dmg Bitwing-*.dmg.sha256 "releases/$GITHUB_REF_NAME/appcast.xml"
+            Bitwing-*.dmg Bitwing-*.dmg.sha256 "releases/$GITHUB_REF_NAME/appcast.xml" \
+            BitwingEngine-*.zip BitwingEngine-source.tar BitwingEngine.sha256

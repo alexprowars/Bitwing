@@ -37,10 +37,13 @@ function run_sparkle_tool() {
 
 cp "build/$image" "build/$image.sha256" "$stage/"
 (cd "$stage" && shasum -a 256 -c "$image.sha256")
+(cd build && shasum -a 256 -c BitwingEngine.sha256)
+bash Scripts/Release/verify.sh "$stage/$image"
 run_sparkle_tool generate_appcast --maximum-deltas 0 --download-url-prefix "$prefix" "$stage"
 run_sparkle_tool sign_update --verify "$stage/appcast.xml"
 signature="$(python3 Scripts/Release/check-feed.py "$stage" "$prefix$image")"
 run_sparkle_tool sign_update --verify "$stage/$image" "$signature"
 mkdir -p "$output"
+cp build/BitwingEngine-5.3.1-arm64.zip build/BitwingEngine-source.tar build/BitwingEngine.sha256 "$output/"
 mv "$stage/$image" "$stage/$image.sha256" "$stage/appcast.xml" "$output/"
 echo "Signed release files  $PWD/$output"

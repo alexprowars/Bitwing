@@ -73,12 +73,16 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
 package struct API: Sendable {
     private let connection: Connection
+    package var isLocal: Bool { connection.isLocal }
+    package typealias LocalPort = @Sendable (Connection) async throws -> UInt16
+    private let localPort: LocalPort?
     let session: URLSession
     private let cookies: HTTPCookieStorage?
     private static let redirectGuard = NoRedirect()
 
-    package init(_ connection: Connection, session: URLSession? = nil) {
+    package init(_ connection: Connection, session: URLSession? = nil, localPort: LocalPort? = nil) {
         self.connection = connection
+        self.localPort = localPort
         cookies = connection.usesLogin ? URLSessionConfiguration.ephemeral.httpCookieStorage : nil
         if let session {
             self.session = session
@@ -88,6 +92,7 @@ package struct API: Sendable {
             config.httpShouldSetCookies = false
             config.urlCache = nil
             config.urlCredentialStorage = nil
+            if connection.isLocal { config.connectionProxyDictionary = [:] }
             config.timeoutIntervalForRequest = 12
             config.timeoutIntervalForResource = 35
             self.session = URLSession(configuration: config)
@@ -95,7 +100,7 @@ package struct API: Sendable {
     }
 
     package func isBound(to server: Connection) -> Bool {
-        connection.id == server.id && connection.base == server.base &&
+        connection.id == server.id && connection.base == server.base && connection.backend == server.backend &&
             connection.authentication == server.authentication && connection.headers == server.headers
     }
 
@@ -129,7 +134,25 @@ package struct API: Sendable {
         return request
     }
 
+    // All clients (including search, the add sheet and All Servers) resolve the
+    // managed endpoint on demand. Never send a token to a stale port after a restart.
+    func routed(_ request: URLRequest) async throws -> URLRequest {
+        guard connection.isLocal else { return request }
+        guard let localPort, let url = request.url,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme == "http", parts.host == "127.0.0.1" else { throw ClientError.address }
+        let port = try await localPort(connection)
+        try Task.checkCancellation()
+        guard port > 0 else { throw ClientError.port }
+        parts.port = Int(port)
+        var result = request
+        result.url = parts.url
+        result.setValue("http://127.0.0.1:\(port)/", forHTTPHeaderField: "Referer")
+        return result
+    }
+
     func send(_ request: URLRequest) async throws -> Data {
+        let request = try await routed(request)
         let (data, response) = try await session.data(for: request, delegate: Self.redirectGuard)
         guard let http = response as? HTTPURLResponse else { throw ClientError.response }
         switch http.statusCode {
@@ -191,7 +214,8 @@ package struct API: Sendable {
     }
 
     package func preferences() async throws -> ServerPreferences {
-        try await fetch("app/preferences")
+        let response: ServerPreferences = try await fetch("app/preferences")
+        return isLocal ? response.excludingManagedSettings() : response
     }
 
     package func freeSpace(at path: String) async throws -> Int64 {
@@ -212,6 +236,7 @@ package struct API: Sendable {
 
     package func apply(_ draft: PreferenceDraft) async throws -> ServerPreferences {
         let changes = try draft.patch()
+        if isLocal, !ServerPreferences.managedKeys.isDisjoint(with: changes.keys) { throw ClientError.address }
         let current = try await preferences()
         guard !changes.isEmpty else { return current }
         let conflicts = try draft.conflicts(with: current)

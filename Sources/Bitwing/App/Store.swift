@@ -8,9 +8,19 @@ enum Sheet: String, Identifiable {
 }
 
 struct StoreAccess {
-    var load: () throws -> ServerBook = Keychain.load
-    var save: (ServerBook) throws -> Void = Keychain.save
-    var api: (Connection) -> API = { API($0) }
+    let load: () throws -> ServerBook
+    let save: (ServerBook) throws -> Void
+    let api: (Connection) -> API
+    let backend: LocalBackend
+
+    init(load: @escaping () throws -> ServerBook = Keychain.load,
+         save: @escaping (ServerBook) throws -> Void = Keychain.save,
+         backend: LocalBackend = .shared, api: ((Connection) -> API)? = nil) {
+        self.load = load
+        self.save = save
+        self.backend = backend
+        self.api = api ?? { server in API(server, localPort: { try await backend.port(for: $0) }) }
+    }
 }
 
 @MainActor @Observable
@@ -209,6 +219,14 @@ final class Store {
         started = true
         do {
             try loadProfiles()
+            for server in servers.profiles where server.isLocal && server.autoConnect && server.id != servers.selectedID {
+                Task {
+                    do { _ = try await access.backend.port(for: server) }
+                    catch {
+                        if servers.profiles.contains(server) { commandError = server.title + " · " + Self.describe(error) }
+                    }
+                }
+            }
             if let profile = servers.startup {
                 activate(profile)
             } else {
@@ -250,16 +268,42 @@ final class Store {
 
     func saveOnly(_ server: Connection) throws {
         try persist(server, select: false)
-        if connection?.id == server.id, let old = connection {
-            if old.base == server.base && old.authentication == server.authentication && old.headers == server.headers {
+        if connection?.id == server.id {
+            if api?.isBound(to: server) == true {
                 connection = server
             } else { reset() }
         }
     }
 
-    func connect(_ new: Connection, testOnly: Bool) async throws -> ServerVersion {
+    func createLocal(_ server: Connection, downloads: URL, progress: Progress? = nil) async throws {
+        try loadProfiles()
+        guard server.isLocal, !servers.profiles.contains(where: { $0.id == server.id }) else { throw ClientError.address }
+        guard downloads.isFileURL, (try? downloads.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+              FileManager.default.isWritableFile(atPath: downloads.path) else { throw EngineError.folder }
+        let backend = access.backend
+        do {
+            try await withTaskCancellationHandler {
+                _ = try await backend.port(for: server, progress: progress)
+                try Task.checkCancellation()
+                _ = try await connect(server, testOnly: false, initialFolder: downloads)
+            } onCancel: {
+                Task { await backend.forget(server.id) }
+            }
+        } catch {
+            await backend.forget(server.id)
+            throw error
+        }
+    }
+
+    func connect(_ new: Connection, testOnly: Bool, initialFolder: URL? = nil) async throws -> ServerVersion {
         let client = access.api(new)
         let info = try await client.version()
+        if new.isLocal, let initialFolder, !testOnly {
+            var preferences = PreferenceDraft(try await client.preferences())
+            preferences.set("save_path", initialFolder.path)
+            let result = try await client.apply(preferences)
+            guard result.defaultDirectory == initialFolder.path else { throw EngineError.folder }
+        }
         let first = try await client.sync(rid: 0)
         try Task.checkCancellation()
         if !testOnly {
@@ -278,9 +322,11 @@ final class Store {
     func forget(_ id: UUID) throws {
         guard !working, loadedProfiles else { return }
         var updated = servers
+        let local = updated.profiles.contains { $0.id == id && $0.isLocal }
         updated.remove(id)
         try access.save(updated)
         servers = updated
+        if local { Task { await access.backend.forget(id) } }
         if connection?.id == id { reset() }
         else if allServers { leaveOverview(); showAllServers() }
     }
@@ -376,6 +422,7 @@ final class Store {
                     self.refreshing = false
                     self.connectionError = Store.describe(error)
                     if let failure = error as? ClientError, !failure.retryable { return }
+                    if error is EngineError { return }
                     full = true
                     delay = retryDelay
                     retryDelay = min(60, retryDelay * 2)

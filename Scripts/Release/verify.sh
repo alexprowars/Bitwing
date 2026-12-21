@@ -23,6 +23,10 @@ fi
 trap 'diskutil eject "$mount" >/dev/null && { [[ ! -d "$mount" ]] || rmdir "$mount"; }' EXIT
 
 app="$mount/Bitwing.app"
+engine="build/BitwingEngine-5.3.1-arm64.zip"
+expect_value "engine archive" "$(plutil -extract BitwingEngine.archive raw "$app/Contents/Info.plist")" "$(shasum -a 256 "$engine" | cut -d ' ' -f1)"
+expect_value "engine bytes" "$(plutil -extract BitwingEngine.size raw "$app/Contents/Info.plist")" "$(stat -f %z "$engine")"
+expect_value "engine executable" "$(plutil -extract BitwingEngine.executable raw "$app/Contents/Info.plist")" "$(unzip -p "$engine" qbittorrent-nox.app/Contents/MacOS/qbittorrent-nox | shasum -a 256 | cut -d ' ' -f1)"
 expect_value "Applications link" "$(readlink "$mount/Applications")" /Applications
 test -s "$mount/.background.tiff"
 test -s "$mount/.DS_Store"

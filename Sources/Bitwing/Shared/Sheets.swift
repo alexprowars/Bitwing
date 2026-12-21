@@ -54,8 +54,10 @@ struct RemoveSheet: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(height: min(185, CGFloat(store.removal.count) * 56))
-            Toggle(L("Также удалить файлы с сервера"), isOn: $removeFiles)
-            Text(removeFiles ? L("Файлы могут быть удалены без возможности восстановления.") : L("Все загруженные файлы останутся на сервере."))
+            let local = store.connection?.isLocal == true
+            Toggle(local ? L("Также удалить файлы с этого Mac") : L("Также удалить файлы с сервера"), isOn: $removeFiles)
+            Text(removeFiles ? L("Файлы могут быть удалены без возможности восстановления.") :
+                    local ? L("Все загруженные файлы останутся на этом Mac.") : L("Все загруженные файлы останутся на сервере."))
                 .foregroundStyle(removeFiles ? Color.red : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

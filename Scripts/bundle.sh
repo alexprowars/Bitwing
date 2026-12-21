@@ -24,6 +24,18 @@ install -m 644 Resources/TMDB.svg Resources/Credits.html "$app/Contents/Resource
 install -m 755 "$binary" "$app/Contents/MacOS/$name"
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Merge .build/AppIcon.plist" "$app/Contents/Info.plist"
+engine="build/BitwingEngine-5.3.1-arm64.zip"
+if [[ -f "$engine" ]]; then
+    (cd build && grep '  BitwingEngine-5.3.1-arm64.zip$' BitwingEngine.sha256 | shasum -a 256 -c -)
+    binary_hash="$(unzip -p "$engine" qbittorrent-nox.app/Contents/MacOS/qbittorrent-nox | shasum -a 256 | cut -d ' ' -f1)"
+    plutil -insert BitwingEngine -dictionary "$app/Contents/Info.plist"
+    plutil -insert BitwingEngine.executable -string "$binary_hash" "$app/Contents/Info.plist"
+    plutil -insert BitwingEngine.archive -string "$(shasum -a 256 "$engine" | cut -d ' ' -f1)" "$app/Contents/Info.plist"
+    plutil -insert BitwingEngine.size -integer "$(stat -f %z "$engine")" "$app/Contents/Info.plist"
+elif [[ "${BITWING_DISTRIBUTION:-}" == 1 ]]; then
+    echo "Missing Bitwing engine. Run make engine first." >&2
+    exit 1
+fi
 if [[ "${BITWING_DISTRIBUTION:-}" == 1 ]]; then
     test "${CODE_SIGN_IDENTITY:-}" = "-"
     /usr/libexec/PlistBuddy -c "Merge Scripts/Release/Updates.plist" "$app/Contents/Info.plist"

@@ -12,6 +12,13 @@ final class BitwingDelegate: NSObject, NSApplicationDelegate {
         Store.shared.launch()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await Store.shared.access.backend.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) { SystemActivity.update([]) }
 }
 

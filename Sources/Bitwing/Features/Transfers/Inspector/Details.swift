@@ -90,12 +90,23 @@ private struct Inspector: View {
                 case .peers(let rows): PeerTable(rows: rows)
                 case .seeds(let rows): WebSeedTable(rows: rows, api: api, hash: item.id, refresh: { retry += 1 })
                 case .files(let files, let version):
-                    ContentTable(files: files, enabled: store.canManage && revision == version, rename: { node in
+                    ContentTable(files: files, enabled: store.canManage && revision == version, local: api.isLocal, rename: { node in
                         guard session == store.sessionID, store.selection == [item.id], revision == version else { return }
                         store.prepareEdit(.path(node))
                     }, download: { selected in
                         guard session == store.sessionID, revision == version else { return }
-                        store.localDownloads.start(selected, hash: item.id, store: store)
+                        if api.isLocal {
+                            let urls = selected.compactMap { file -> URL? in
+                                guard item.path.hasPrefix("/"), !file.name.hasPrefix("/"),
+                                      file.name.split(separator: "/").allSatisfy({ $0 != ".." && $0 != "." }) else { return nil }
+                                let url = URL(filePath: item.path).appending(path: file.name)
+                                return FileManager.default.fileExists(atPath: url.path) ? url : nil
+                            }
+                            if urls.isEmpty { store.commandError = L("Файлы не найдены в папке загрузки.") }
+                            else { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+                        } else {
+                            store.localDownloads.start(selected, hash: item.id, store: store)
+                        }
                     }) { ids, priority in
                         store.setPriority(priority, indices: ids, hash: item.id, session: session)
                     }

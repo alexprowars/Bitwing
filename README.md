@@ -5,7 +5,7 @@
 <h1 align="center">Bitwing</h1>
 
 <p align="center">
-  A native macOS app for managing qBittorrent on your NAS or server.
+  A native macOS app for managing qBittorrent on your Mac, NAS or server.
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <img src="Docs/Screenshots/transfers-light.png" width="100%" alt="Bitwing showing the torrent queue and individual file priorities for a 4K footage collection">
 </picture>
 
-Bitwing connects to qBittorrent through its Web API. Your server keeps downloading and seeding even when your Mac is asleep. The SwiftUI and AppKit interface is available in English and Russian.
+Bitwing runs a private qBittorrent engine on your Mac or connects to an existing server through its Web API. Remote servers keep downloading and seeding while your Mac sleeps. The SwiftUI and AppKit interface is available in English and Russian.
 
 ## Highlights
 
@@ -35,7 +35,7 @@ Bitwing connects to qBittorrent through its Web API. Your server keeps downloadi
 
 ## Get started
 
-You’ll need an Apple silicon Mac running **macOS Tahoe 26 or later** and **qBittorrent 5.2+** with the Web UI enabled for API access.
+You’ll need an Apple silicon Mac running **macOS Tahoe 26 or later**. Remote connections require **qBittorrent 5.2+** with the Web UI enabled for API access.
 
 ### Install from a DMG
 
@@ -45,7 +45,15 @@ The app is signed ad hoc and has no Apple notarization. If macOS cannot verify t
 
 Use **Bitwing → Check for Updates…** to check for a new release. Sparkle verifies the update feed and disk image. You can enable automatic checks in **Settings → General**.
 
-### Connect
+### Download on this Mac
+
+Choose **This Mac** in **New Connection**, choose a download folder and click **Create**. On first use Bitwing downloads its separate ARM64 build of `qbittorrent-nox`, verifies it and starts it in the background. You don’t need an existing qBittorrent installation. Each local profile has its own queue and settings under `~/Library/Application Support/Bitwing/Local/Profiles/`. An existing qBittorrent app keeps its own data.
+
+The management API requires a key and listens only on 127.0.0.1. Torrent traffic uses your Mac’s network connection. Closing the window or switching to a NAS leaves downloads running. Quitting Bitwing stops its local engines. **Start with Bitwing** starts that profile at launch even when another server is selected.
+
+Forgetting a local profile stops its engine and removes the connection. The downloaded files and queue data stay on disk. Creating another profile starts a new queue.
+
+### Connect to a remote server
 
 1. Paste your HTTPS URL into **Host**. Include any reverse proxy path, as in `https://nas.example.org/qbt/`. Leave off `/api/v2`.
 2. Enter your **API key** or use your qBittorrent username and password. Click **Connect**. Bitwing stores your credentials in macOS Keychain.
@@ -76,4 +84,4 @@ make app
 open build/Bitwing.app
 ```
 
-Run `make test` to test against simulated server responses. Local builds include the desktop widget, which needs a shared App Group and an Apple Development signing identity. The ad hoc DMG omits the widget. See the [packaging guide](Scripts/Release/README.md) for build and signing details.
+Run `make test` to test against simulated server responses. Run `make engine` before `make app` to use [your own headless build](Scripts/Engine/README.md) from the adjacent ZIP. Local builds include the desktop widget, which needs a shared App Group and an Apple Development signing identity. The ad hoc DMG omits the widget. See the [packaging guide](Scripts/Release/README.md) for build and signing details.

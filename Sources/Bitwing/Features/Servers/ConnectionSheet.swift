@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TorrentKit
 
@@ -64,18 +65,22 @@ struct ConnectionSheet: View {
                 do { try store.forget(server.id) } catch { failure = Store.describe(error) }
             }
         } message: { server in
-            Text(L("Профиль «%@» и его данные входа будут удалены с этого Mac. Раздачи останутся на сервере.", server.title))
+            if server.isLocal {
+                Text(L("Bitwing остановит «%@» и удалит подключение. Загруженные файлы и данные очереди останутся на этом Mac.", server.title))
+            } else {
+                Text(L("Профиль «%@» и его данные входа будут удалены с этого Mac. Раздачи останутся на сервере.", server.title))
+            }
         }
     }
 
     private func serverRow(_ server: Connection) -> some View {
         let active = store.connection?.id == server.id
         return HStack(spacing: 10) {
-            Image(systemName: server.base.scheme == "https" ? "lock.shield" : "globe")
+            Image(systemName: server.isLocal ? "desktopcomputer" : server.base.scheme == "https" ? "lock.shield" : "globe")
                 .font(.title2).foregroundStyle(active && store.online ? Color.green : .secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(server.title).fontWeight(.semibold)
-                Text(server.base.absoluteString).font(.callout).foregroundStyle(.secondary).help(server.base.absoluteString)
+                Text(store.servers.displayName(server)).fontWeight(.semibold)
+                Text(server.location).font(.callout).foregroundStyle(.secondary).help(server.location)
             }.lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
             if active && store.online {
@@ -104,12 +109,111 @@ private struct ServerEditor: View {
     @State private var task: Task<Void, Never>?
     @State private var failure: String?
     @State private var verified: String?
+    @State private var local = false
+    @State private var downloads = URL.downloadsDirectory
+    @State private var localName = ""
+    @State private var autoStart = true
+    @State private var progress = Progress(totalUnitCount: 1)
     @FocusState private var nameFocused: Bool
+    private var useLocal: Bool { draft.editing ? draft.isLocal : local }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(draft.editing ? L("Изменить подключение") : L("Новое подключение"), systemImage: "globe")
+            Label(draft.editing ? L("Изменить подключение") : L("Новое подключение"),
+                  systemImage: useLocal ? "desktopcomputer" : "globe")
                 .font(.title2.bold())
+            if !draft.editing {
+                Picker(L("Тип подключения"), selection: $local) {
+                    Text(L("Удалённый сервер")).tag(false)
+                    Text(L("Этот Mac")).tag(true)
+                }.pickerStyle(.segmented).labelsHidden().buttonSizing(.flexible)
+                    .disabled(task != nil)
+                    .onChange(of: local) { failure = nil; verified = nil; nameFocused = true }
+            }
+            if useLocal {
+                localFields.disabled(task != nil)
+            } else {
+                remoteFields.disabled(task != nil)
+            }
+            if let failure { ErrorText(message: failure) }
+            if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout) }
+            HStack(spacing: 8) {
+                if task != nil { ProgressView().controlSize(.small) }
+                Spacer()
+                Button(L("Отмена")) { task?.cancel(); cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
+                if useLocal {
+                    Button(draft.editing ? L("Сохранить") : L("Создать")) { saveLocal() }
+                        .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(task != nil)
+                } else {
+                    ConnectButton(busy: task != nil, connect: { submit(testOnly: false) },
+                                  test: { submit(testOnly: true) }) {
+                        do { try store.saveOnly(draft.connection()); saved() }
+                        catch { failure = Store.describe(error) }
+                    }
+                    .disabled(!draft.ready || task != nil)
+                }
+            }.controlSize(.large).padding(.top, 5)
+        }
+        .frame(width: 360, alignment: .leading).padding(22)
+        .onAppear { nameFocused = true }
+        .onDisappear { task?.cancel() }
+        .interactiveDismissDisabled(task != nil)
+        .onChange(of: draft) { failure = nil; verified = nil }
+        .sheet(isPresented: $showHeaders) { HeaderEditor(draft: draft) { draft.headers = $0 } }
+    }
+
+    private var localFields: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                entry(L("Имя")) {
+                    TextField(L("Этот Mac"), text: draft.editing ? $draft.name : $localName)
+                        .focused($nameFocused).textFieldStyle(.roundedBorder).accessibilityLabel(L("Имя сервера"))
+                }
+                if !draft.editing {
+                    entry(L("Загрузки")) {
+                        Button {
+                            if let folder = MacFolder.choose(starting: downloads) { downloads = folder; failure = nil }
+                        } label: {
+                            HStack {
+                                Image(systemName: "folder")
+                                Text(downloads.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down").font(.caption)
+                            }
+                        }.help(downloads.path).buttonSizing(.flexible)
+                    }
+                }
+            }
+            Toggle(L("Запускать вместе с Bitwing"), isOn: draft.editing ? $draft.autoConnect : $autoStart)
+            if !draft.editing {
+                if task != nil {
+                    Label(L("Устанавливаю и запускаю qbittorrent-nox…"), systemImage: "arrow.down.circle")
+                    ProgressView(progress).progressViewStyle(.linear)
+                } else {
+                    Text(L("При первом запуске Bitwing скачает и проверит qbittorrent-nox %@. Загрузки продолжатся после закрытия окна и остановятся при выходе из Bitwing.", EnginePackage.version))
+                }
+                Text(L("При запуске торрента qBittorrent передаёт его данные другим участникам. Вы несёте ответственность за распространяемые файлы."))
+                    .foregroundStyle(.secondary)
+            }
+        }.font(.callout).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func saveLocal() {
+        if draft.editing {
+            do { try store.saveOnly(draft.connection()); saved() }
+            catch { failure = Store.describe(error) }
+            return
+        }
+        failure = nil
+        progress = Progress(totalUnitCount: 1)
+        task = Task {
+            defer { task = nil }
+            do { try await store.createLocal(.local(name: localName, autoConnect: autoStart), downloads: downloads, progress: progress) }
+            catch { if !Task.isCancelled { failure = Store.describe(error) } }
+        }
+    }
+
+    private var remoteFields: some View {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 entry("") { Text(L("Сервер")).font(.headline) }
                 entry(L("Имя")) {
@@ -172,27 +276,6 @@ private struct ServerEditor: View {
                 entry("") { Toggle(L("Входить автоматически"), isOn: $draft.autoConnect) }
             }
             .textFieldStyle(.roundedBorder)
-            .disabled(task != nil)
-            if let failure { ErrorText(message: failure) }
-            if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout) }
-            HStack(spacing: 8) {
-                if task != nil { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(L("Отмена")) { task?.cancel(); cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
-                ConnectButton(busy: task != nil, connect: { submit(testOnly: false) },
-                              test: { submit(testOnly: true) }) {
-                    do { try store.saveOnly(draft.connection()); saved() }
-                    catch { failure = Store.describe(error) }
-                }
-                .disabled(!draft.ready || task != nil)
-            }.controlSize(.large).padding(.top, 5)
-        }
-        .frame(width: 360, alignment: .leading).padding(22)
-        .onAppear { nameFocused = true }
-        .onDisappear { task?.cancel() }
-        .interactiveDismissDisabled(task != nil)
-        .onChange(of: draft) { failure = nil; verified = nil }
-        .sheet(isPresented: $showHeaders) { HeaderEditor(draft: draft) { draft.headers = $0 } }
     }
 
     private func entry<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {

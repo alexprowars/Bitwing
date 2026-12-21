@@ -61,6 +61,7 @@ package struct ServerDraft: Equatable, Sendable {
 
     package var needsUsername: Bool { mode == .standard || mode == .basic }
     package var editing: Bool { original != nil }
+    package var isLocal: Bool { original?.isLocal == true }
     private func endpoint() throws -> URL {
         try Connection.address(host: host, port: port, path: path, https: https)
     }
@@ -88,6 +89,7 @@ package struct ServerDraft: Equatable, Sendable {
     }
 
     package func connection() throws -> Connection {
+        if let original, original.isLocal { return try original.renamed(name, autoConnect: autoConnect) }
         let base = try endpoint()
         let value = secret.isEmpty ? (savedSecret ?? "") : secret
         let auth: Authentication = switch mode {
