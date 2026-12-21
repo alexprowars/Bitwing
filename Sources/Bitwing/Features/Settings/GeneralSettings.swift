@@ -4,13 +4,16 @@ import UserNotifications
 import TorrentKit
 
 enum GeneralSection: CaseIterable {
-    case interface, handlers, notifications
+    case interface, handlers, notifications, media
 
     private var labels: [String] {
         switch self {
         case .interface: ["Интерфейс", "Язык интерфейса", "Оформление", "Светлое", "Тёмное", "Русский", "Английский", "English",
             "Значок в строке меню", "Показывать скорость в строке меню", "Количество загрузок в Dock", "Запускать при входе в систему"]
             + Self.updateLabels
+        case .media: ["TMDB", "The Movie Database", "Jellyfin", "Фильмы и сериалы", "Токен доступа",
+                      "Язык метаданных", "Как в приложении", "Русский", "Английский", "English",
+                      "Создавать отдельную папку для фильма", "Добавлять ID TMDB к сезонам и сериям", "ID эпизода"]
         case .handlers: ["Приложение по умолчанию", "Файлы .torrent", "Magnet-ссылки", "Открывать в Bitwing"]
         case .notifications: ["Уведомления", "Уведомлять о завершении загрузки", "Воспроизводить звук",
                               "Показывать название раздачи и сервер", "Проверить уведомления"]
@@ -67,6 +70,7 @@ struct GeneralSettings: View {
                 if store.sheet != nil { Text(L("Закройте диалог в главном окне, чтобы сменить язык.")) }
             }
         }
+        if sections.contains(.media) { TMDBSettings(store: store) }
         if sections.contains(.handlers) { DefaultHandlers() }
         if sections.contains(.notifications) {
             Section {

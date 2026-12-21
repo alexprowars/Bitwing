@@ -12,8 +12,9 @@ let package = Package(
     name: "Bitwing",
     platforms: [.macOS(.v26)],
     products: [.executable(name: "Bitwing", targets: ["Bitwing"])],
+    dependencies: [.package(path: "Tools/MediaNameParser")],
     targets: [
-        .target(name: "TorrentKit"),
+        .target(name: "TorrentKit", dependencies: ["MediaNameParser"]),
         .executableTarget(
             name: "Bitwing",
             dependencies: distribution ? ["TorrentKit", "Sparkle"] : ["TorrentKit"],

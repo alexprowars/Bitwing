@@ -62,7 +62,7 @@ package struct ServerVersion: Sendable {
     package let api: String
 }
 
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
@@ -358,10 +358,11 @@ package struct API: Sendable {
         catch ClientError.http(415) { throw ClientError.metadata }
     }
 
-    package func add(_ draft: TorrentDraft, options: DownloadOptions) async throws {
+    @discardableResult
+    package func add(_ draft: TorrentDraft, options: DownloadOptions) async throws -> String? {
         guard draft.selectedCount > 0 else { throw ClientError.emptySelection }
         do {
-            try await submit(options, fields: [("urls", draft.source), ("filePriorities", draft.priorities)])
+            return try await submit(options, fields: [("urls", draft.source), ("filePriorities", draft.priorities)])
         } catch ClientError.http(400) { throw ClientError.expired }
     }
 
@@ -375,15 +376,23 @@ package struct API: Sendable {
         }
     }
 
-    private func submit(_ options: DownloadOptions, fields: [(String, String)], file: Data? = nil) async throws {
+    @discardableResult
+    private func submit(_ options: DownloadOptions, fields: [(String, String)], file: Data? = nil) async throws -> String? {
         let parameters = fields + (try options.parameters())
         let result = try await send(multipart("torrents/add", fields: parameters, file: file))
-        struct Outcome: Decodable { let success_count, pending_count: Int }
+        struct Outcome: Decodable {
+            let success_count, pending_count: Int
+            let failure_count: Int?
+            let added_torrent_ids: [String]?
+        }
         if let outcome = try? JSONDecoder().decode(Outcome.self, from: result) {
-            guard outcome.success_count + outcome.pending_count > 0 else { throw ClientError.addRejected }
-            return
+            guard outcome.success_count > 0 || outcome.pending_count > 0 else { throw ClientError.addRejected }
+            guard outcome.success_count == 1, outcome.pending_count == 0, (outcome.failure_count ?? 0) == 0,
+                  let ids = outcome.added_torrent_ids, ids.count == 1, Self.validHash(ids[0]) else { return nil }
+            return ids[0].lowercased()
         }
         guard String(decoding: result, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "Ok."
         else { throw ClientError.response }
+        return nil
     }
 }

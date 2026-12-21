@@ -3,7 +3,7 @@ import Observation
 import TorrentKit
 
 enum Sheet: String, Identifiable {
-    case connection, newServer, add, remove, edit
+    case connection, newServer, add, remove, edit, media
     var id: String { rawValue }
 }
 
@@ -17,8 +17,11 @@ struct StoreAccess {
 final class Store {
     static let shared = Store()
     let access: StoreAccess
+    let metadata = MediaSettings()
+    let mediaProgress = MediaProgress()
     init(access: StoreAccess = .init()) { self.access = access }
     var edit: TransferEdit?
+    private(set) var mediaTransfer: Transfer?
     private var others: [Store]?
     @ObservationIgnored private weak var owner: Store?
     @ObservationIgnored private var focusHash: String?
@@ -196,6 +199,7 @@ final class Store {
     func didDismissSheet() {
         removal = []
         edit = nil
+        mediaTransfer = nil
         searchImport = nil
         dismissingSheet = false
     }
@@ -394,6 +398,24 @@ final class Store {
         return error.localizedDescription
     }
 
+    var canOrganize: Bool { canManage && !allServers && selected.count == 1 && metadata.enabled }
+
+    func prepareMedia() {
+        guard canOrganize, let item = selected.first else { return }
+        mediaTransfer = item
+        sheet = .media
+    }
+
+    func organize(_ plan: MediaPlan, hash: String, session: UUID,
+                  progress: @escaping @Sendable (Int, Int) async -> Void) async throws {
+        guard sheet == .media, !working, online, sessionID == session, let api,
+              mediaTransfer?.id == hash, library.items[hash] != nil else { throw MediaError.stale }
+        working = true
+        defer { working = false; fileRevision &+= 1; refresh() }
+        try await api.applyMedia(plan, hash: hash, progress: progress)
+        sheet = nil
+    }
+
     func prepareEdit(_ kind: TransferEdit.Kind) {
         guard canManage, !allServers, let first = selected.first, kind.multiple || selected.count == 1 else { return }
         edit = TransferEdit(kind: kind, session: sessionID, first: first, ids: selection)
@@ -546,12 +568,13 @@ final class Store {
         return try await api.apply(draft)
     }
 
-    func addBatch(_ batch: TorrentBatch, options: DownloadOptions, using api: API, server: Connection) async throws {
+    func addBatch(_ batch: TorrentBatch, options: DownloadOptions, using api: API, server: Connection,
+                  plans: [UUID: MediaPlan] = [:]) async throws {
         guard api.isBound(to: server), servers.profiles.contains(server), sheet == .add, !working,
               batch.canSubmit else { throw ClientError.selection }
         working = true
         defer { working = false; refresh() }
-        await batch.send(using: api, options: options)
+        await batch.send(using: api, options: options, plans: plans, progress: mediaProgress)
         if batch.accepted > 0 && !showingSearch && (allServers || server.id == connection?.id) {
             query = ""
             filter = .all
@@ -559,11 +582,20 @@ final class Store {
         if !batch.hasProblems { sheet = nil }
     }
 
-    func add(_ source: Source, draft: TorrentDraft?, options: DownloadOptions, using api: API, server: Connection) async throws {
+    func add(_ source: Source, draft: TorrentDraft?, options: DownloadOptions, using api: API, server: Connection,
+             plan: MediaPlan? = nil) async throws {
         guard api.isBound(to: server), servers.profiles.contains(server), sheet == .add, !working else { throw URLError(.notConnectedToInternet) }
         working = true
         defer { working = false; refresh() }
-        if let draft {
+        if let plan {
+            guard let draft else { throw MediaError.stale }
+            do { try await mediaProgress.add(draft, options: options, plan: plan, using: api) }
+            catch let error as MediaSubmissionError {
+                sheet = nil
+                commandError = error.localizedDescription
+                return
+            }
+        } else if let draft {
             try await api.add(draft, options: options)
         } else {
             try await api.add(source, options: options)

@@ -51,6 +51,22 @@ Use **Bitwing → Check for Updates…** to check for a new release. Sparkle ver
 2. Enter your **API key** or use your qBittorrent username and password. Click **Connect**. Bitwing stores your credentials in macOS Keychain.
 3. Press **⌘N** to add a torrent or **⇧⌘,** to connect another server.
 
+### Organize movies and shows for Jellyfin
+
+In **Settings → General → Movies and TV shows**, enter a [TMDB API Read Access Token](https://www.themoviedb.org/settings/api). Bitwing verifies it and stores it in macOS Keychain. The assistant sends proposed titles or IDs to TMDB.
+
+**Metadata language** defaults to **Same as app**. Choose **Russian** or **English** to use that language for search results, descriptions and file names independently of the interface. When the original language differs from the metadata language, Bitwing includes the original movie or series title in parentheses.
+
+By default, Bitwing creates a folder for each movie. Turn off **Create a separate folder for each movie** to place movies and matching subtitles directly in the download directory. TV shows keep their series and season folders.
+
+Enable **Add TMDB IDs to seasons and episodes** to include the season ID in the season folder and the episode ID in video and matching subtitle names. This is off by default. Files covering multiple episodes keep their range without a single episode ID.
+
+Choose **Continue · TMDB** after selecting files. Search by title or enter an ID such as `#157336`. Check the series, season and episode assignments, adjust them individually or by folder, then review the proposed paths. The checkboxes in the assistant control renaming only. You can also add the torrent without renaming.
+
+Bitwing adds transfers that need renaming in the stopped state. It checks the server’s file list, applies the reviewed paths, and verifies them before requesting the chosen start mode. If an operation is interrupted or you added a magnet without a preview, select the server and right-click the transfer → **Organize with TMDB…**. This uses the current file list and preserves the transfer’s running or stopped state.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
 ## Build from source
 
 With Xcode installed, run these commands from the project directory.

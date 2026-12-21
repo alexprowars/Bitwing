@@ -320,6 +320,9 @@ struct TransferTable: NSViewRepresentable {
             menu.addItem(.separator())
             add(L("Изменить категорию…"), "folder", #selector(category), store.canManage)
             add(L("Изменить метки…"), "tag", #selector(tags), store.canManage)
+            if store.metadata.enabled {
+                add(L("Организовать через TMDB…"), "film.stack", #selector(organize), store.canOrganize)
+            }
             add(L("Переименовать…"), "pencil", #selector(rename), store.canManage && store.selection.count == 1)
             add(L("Ограничения раздачи…"), "speedometer", #selector(limits), store.canManage && store.selection.count == 1)
             menu.addItem(.separator())
@@ -345,6 +348,7 @@ struct TransferTable: NSViewRepresentable {
         @objc func unforce() { store.force(false) }
         @objc func category() { store.prepareEdit(.category) }
         @objc func tags() { store.prepareEdit(.tags) }
+        @objc func organize() { store.prepareMedia() }
         @objc func rename() { store.prepareEdit(.rename) }
         @objc func limits() { store.prepareEdit(.limits) }
         @objc func start() { store.perform(.start) }

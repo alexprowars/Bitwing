@@ -20,6 +20,7 @@ xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
     --platform macosx --minimum-deployment-target "$minimum" --target-device mac \
     --app-icon AppIcon --output-partial-info-plist .build/AppIcon.plist \
     --output-format human-readable-text --warnings --notices
+install -m 644 Resources/TMDB.svg Resources/Credits.html "$app/Contents/Resources/"
 install -m 755 "$binary" "$app/Contents/MacOS/$name"
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Merge .build/AppIcon.plist" "$app/Contents/Info.plist"

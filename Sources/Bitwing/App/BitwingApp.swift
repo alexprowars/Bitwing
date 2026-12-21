@@ -36,7 +36,7 @@ struct BitwingApp: App {
                 .id(language)
                 .frame(minWidth: 850, minHeight: 510)
                 .onChange(of: appearance, initial: true) { _, value in value.apply() }
-                .task { store.launch() }
+                .task { store.metadata.load(); store.launch() }
                 .onOpenURL { url in store.enqueue([url]) }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
@@ -91,6 +91,9 @@ struct BitwingApp: App {
                 Divider()
                 Button(L("Изменить категорию…")) { store.prepareEdit(.category) }.disabled(!store.canManage || store.selection.isEmpty)
                 Button(L("Изменить метки…")) { store.prepareEdit(.tags) }.disabled(!store.canManage || store.selection.isEmpty)
+                if store.metadata.enabled {
+                    Button(L("Организовать через TMDB…")) { store.prepareMedia() }.disabled(!store.canOrganize)
+                }
                 Button(L("Переименовать…")) { store.prepareEdit(.rename) }.disabled(!store.canManage || store.selection.count != 1)
                 Button(L("Ограничения раздачи…")) { store.prepareEdit(.limits) }.disabled(!store.canManage || store.selection.count != 1)
                 Divider()
@@ -164,6 +167,10 @@ struct MainWindow: View {
                 if let profile = store.searchImport?.server ?? store.connection ?? store.servers.profiles.first {
                     AddSheet(store: store, server: profile)
                 } else { ConnectionSheet(store: store) }
+            case .media:
+                if let item = store.mediaTransfer, let api = store.api, let client = store.metadata.client {
+                    ExistingMediaSheet(store: store, item: item, api: api, client: client, session: store.sessionID)
+                }
             case .edit: if let edit = store.edit { TransferEditor(store: store, edit: edit) }
             case .remove: RemoveSheet(store: store)
             }

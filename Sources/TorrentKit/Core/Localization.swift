@@ -13,6 +13,8 @@ package enum AppLanguage: String {
         return Bundle.main.preferredLocalizations.first == "en" ? .en : .ru
     }
 
+    package var metadataLanguage: String { resolved == .ru ? "ru-RU" : "en-US" }
+
     package var locale: Locale {
         switch self {
         case .system: .autoupdatingCurrent

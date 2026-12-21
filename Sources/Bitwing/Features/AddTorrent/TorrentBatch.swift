@@ -14,6 +14,7 @@ final class TorrentBatch {
         var draft: TorrentDraft?
         var included = true
         var phase = Phase.waiting
+        var submissionIssue: String?
         var selected: Bool { phase == .ready && included && (draft?.selectedCount ?? 0) > 0 }
         var problem: Bool {
             switch phase {
@@ -117,7 +118,8 @@ final class TorrentBatch {
         }
     }
 
-    func send(using api: API, options: DownloadOptions) async {
+    func send(using api: API, options: DownloadOptions, plans: [UUID: MediaPlan] = [:],
+              progress: MediaProgress = MediaProgress()) async {
         guard canSubmit else { return }
         sending = true
         attempted = true
@@ -130,10 +132,20 @@ final class TorrentBatch {
             guard let draft = entries[index].draft else { continue }
             entries[index].phase = .sending
             do {
-                try await api.add(draft, options: options)
+                if let plan = plans[entries[index].id] {
+                    try await progress.add(draft, options: options, plan: plan, using: api)
+                } else {
+                    try await api.add(draft, options: options)
+                }
                 entries[index].phase = .accepted
             } catch let error as ClientError where error == .expired || error == .addRejected || error == .emptySelection {
                 entries[index].phase = .failed(Store.describe(error))
+            } catch let error as MediaSubmissionError {
+                entries[index].submissionIssue = error.localizedDescription
+                entries[index].phase = .uncertain
+                break
+            } catch let error as MediaError {
+                entries[index].phase = .failed(error.localizedDescription)
             } catch ClientError.unauthorized {
                 entries[index].phase = .failed(ClientError.unauthorized.localizedDescription)
                 break

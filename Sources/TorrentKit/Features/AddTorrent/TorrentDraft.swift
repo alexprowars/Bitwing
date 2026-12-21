@@ -41,10 +41,13 @@ package struct TorrentDraft: Sendable {
     package private(set) var files: [ContentFile]
     // Refers to the metadata cached on this server. Never submit the file again with filePriorities.
     package let source: String
+    let torrentIDs: Set<String>
 
     init(metadata: Metadata, magnet: String?) throws {
         guard let info = metadata.info, !info.files.isEmpty else { throw ClientError.metadata }
         name = info.name
+        let hashes = [metadata.infohash_v1, metadata.infohash_v2].compactMap { $0?.lowercased() }.filter(API.validHash)
+        torrentIDs = Set(hashes + hashes.map { String($0.prefix(40)) })
         if let magnet {
             source = magnet
         } else {

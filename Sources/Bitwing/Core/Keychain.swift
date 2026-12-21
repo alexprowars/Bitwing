@@ -46,6 +46,46 @@ enum Keychain {
         }
     }
 
+    private static let tmdbService = "local.torrent.mac.tmdb"
+
+    private static var tmdbQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: tmdbService,
+         kSecAttrAccount as String: "read-access"]
+    }
+
+    static func tmdbToken() throws -> String? {
+        var request = tmdbQuery
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty
+        else { throw TMDBError.token }
+        return value
+    }
+
+    static func setTMDBToken(_ token: String?) throws {
+        guard let token else {
+            let status = SecItemDelete(tmdbQuery as CFDictionary)
+            if status != errSecItemNotFound { try check(status) }
+            return
+        }
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(token.utf8),
+            kSecAttrLabel as String: "Bitwing — TMDB",
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemAdd(tmdbQuery.merging(attributes) { _, rhs in rhs } as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            try check(SecItemUpdate(tmdbQuery as CFDictionary, attributes as CFDictionary))
+        } else {
+            try check(status)
+        }
+    }
+
     private static func forget() throws {
         let status = SecItemDelete(query as CFDictionary)
         if status != errSecItemNotFound { try check(status) }

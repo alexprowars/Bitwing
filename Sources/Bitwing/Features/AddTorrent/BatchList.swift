@@ -84,7 +84,9 @@ struct BatchList: View {
         case .sending: Text(L("Добавление…")).foregroundStyle(.secondary)
         case .duplicate: Text(L("Повтор в пакете, будет пропущен")).foregroundStyle(.secondary)
         case .failed(let reason): Text(reason).foregroundStyle(.orange).help(reason)
-        case .uncertain: Text(L("Нет подтверждения. Проверьте очередь на сервере.")).foregroundStyle(.orange)
+        case .uncertain:
+            let message = entry.submissionIssue ?? L("Нет подтверждения. Проверьте очередь на сервере.")
+            Text(message).foregroundStyle(.orange).help(message)
         case .waiting: EmptyView()
         }
     }

@@ -35,6 +35,19 @@ struct AddSheet: View {
     @State private var requestedURL: URL?
     @State private var incoming: URL?
     @State private var batch = TorrentBatch()
+    @State private var media: MediaFlow?
+    private var offerMedia: Bool { store.metadata.enabled && (batch.active || draft != nil) }
+
+    private var mediaInputs: [MediaInput] {
+        if batch.active {
+            return batch.entries.compactMap { entry in
+                guard entry.selected, let draft = entry.draft else { return nil }
+                return MediaInput(id: entry.id, name: draft.name, files: draft.files)
+            }
+        }
+        guard let draft else { return [] }
+        return [MediaInput(id: requestID, name: draft.name, files: draft.files)]
+    }
     private var selectedBytes: Int64? { batch.active ? batch.bytes : draft?.selectedBytes }
     private var ready: Bool {
         guard client != nil, !loadingDefaults, !loading, options.validationError == nil else { return false }
@@ -121,7 +134,12 @@ struct AddSheet: View {
             }.frame(height: min(558, max(320, (NSScreen.main?.visibleFrame.height ?? 800) - 260)))
             Divider()
             HStack(spacing: 10) {
-                if let message = options.validationError ?? error {
+                if store.mediaProgress.total > 0 {
+                    Text(L("Проверка и переименование файлов…")).foregroundStyle(.secondary)
+                    ProgressView(value: Double(store.mediaProgress.count), total: Double(store.mediaProgress.total))
+                        .frame(maxWidth: 140)
+                    Text("\(store.mediaProgress.count) / \(store.mediaProgress.total)").monospacedDigit()
+                } else if let message = options.validationError ?? error {
                     ErrorText(message: message)
                 } else if batch.active && batch.reviewID == nil {
                     if let bytes = batch.bytes {
@@ -145,7 +163,7 @@ struct AddSheet: View {
                 } else {
                     Button(batch.attempted ? L("Закрыть") : L("Отмена")) { store.sheet = nil }
                         .keyboardShortcut(.cancelAction).buttonStyle(.glass)
-                    Button(batch.active ? L("Добавить (%@)", batch.count) : L("Добавить")) { submit() }
+                    Button(offerMedia ? L("Далее · TMDB") : (batch.active ? L("Добавить (%@)", batch.count) : L("Добавить"))) { submit() }
                         .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
                         .disabled(!ready)
                 }
@@ -153,6 +171,17 @@ struct AddSheet: View {
         }
         .padding(22).frame(width: min(1080, max(885, (NSScreen.main?.visibleFrame.width ?? 1200) - 70)))
         .disabled(store.working || submitting).interactiveDismissDisabled(store.working || submitting)
+        .sheet(item: $media) { flow in
+            MediaWizard(model: flow, adding: true, cancel: { media = nil }) { plans in
+                media = nil
+                guard flow.inputs.map(\.id) == mediaInputs.map(\.id),
+                      flow.inputs.map(\.files) == mediaInputs.map(\.files) else {
+                    error = MediaError.stale.localizedDescription
+                    return
+                }
+                submit(confirmed: true, plans: plans)
+            }
+        }
         .alert(L("Проверка параметров"), isPresented: Binding(
             get: { spaceWarning != nil }, set: { if !$0 { spaceWarning = nil } }
         )) {
@@ -162,7 +191,7 @@ struct AddSheet: View {
         .textFieldStyle(.roundedBorder)
         .torrentDropTarget(store)
         .task(id: store.pendingImports) {
-            guard !store.pendingImports.isEmpty, source == nil, incoming == nil, !loading,
+            guard media == nil, !store.pendingImports.isEmpty, source == nil, incoming == nil, !loading,
                   link.isEmpty, error == nil, !batch.attempted else { return }
             // Finder can deliver one onOpenURL per selected document in a burst.
             if store.pendingImports.first?.isFileURL == true {
@@ -361,6 +390,10 @@ struct AddSheet: View {
                 else { Image(systemName: withoutPreview ? "link" : "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary) }
                 if withoutPreview {
                     Text(L("Будут загружены все файлы")).font(.headline)
+                    if store.metadata.enabled {
+                        Text(L("Когда появится список файлов, откройте мастер TMDB в меню раздачи."))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 } else if loading {
                     Text(L("Получение списка файлов…")).font(.headline)
                     if case .magnet = source {
@@ -479,7 +512,7 @@ struct AddSheet: View {
         } else { open(first) }
     }
 
-    private func submit(confirmed: Bool = false) {
+    private func submit(confirmed: Bool = false, plans: [UUID: MediaPlan]? = nil) {
         guard let client, ready, !submitting, batch.reviewID == nil else { return }
         submitting = true
         error = nil
@@ -502,13 +535,17 @@ struct AddSheet: View {
                 }
                 if !warnings.isEmpty { spaceWarning = warnings.joined(separator: "\n"); return }
             }
+            if plans == nil, offerMedia, let tmdb = store.metadata.client {
+                media = MediaFlow(inputs: mediaInputs, client: tmdb, naming: store.metadata.naming)
+                return
+            }
             do {
                 if batch.active {
                     var common = options
                     common.rename = ""
-                    try await store.addBatch(batch, options: common, using: client, server: server)
+                    try await store.addBatch(batch, options: common, using: client, server: server, plans: plans ?? [:])
                 } else if let source {
-                    try await store.add(source, draft: draft, options: options, using: client, server: server)
+                    try await store.add(source, draft: draft, options: options, using: client, server: server, plan: plans?[requestID])
                 }
             } catch { self.error = Store.describe(error) }
         }
