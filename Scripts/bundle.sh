@@ -21,6 +21,7 @@ xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
     --app-icon AppIcon --output-partial-info-plist .build/AppIcon.plist \
     --output-format human-readable-text --warnings --notices
 install -m 644 Resources/TMDB.svg Resources/Credits.html "$app/Contents/Resources/"
+install -m 644 LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 install -m 755 "$binary" "$app/Contents/MacOS/$name"
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Merge .build/AppIcon.plist" "$app/Contents/Info.plist"

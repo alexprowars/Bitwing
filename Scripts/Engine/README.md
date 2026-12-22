@@ -14,6 +14,8 @@ Run `make test-engine` to test a real local queue with DHT, local peer discovery
 
 ## Sources and licenses
 
+The Bitwing build scripts and the changes in [managed.patch](managed.patch) are licensed under [GPL-3.0-or-later](../../LICENSE). The patch retains qBittorrent’s OpenSSL linking exception. See the [third-party notices](../../THIRD_PARTY_NOTICES.md) for the licenses of the engine and its dependencies.
+
 Distribute `BitwingEngine-source.tar` and `BitwingEngine.sha256` alongside the exact runtime ZIP. The source tar contains the build scripts, qBittorrent, Boost, libtorrent with its bundled dependencies, OpenSSL, Qt Base and Qt Translations. The runtime includes project notices, licenses and Qt component information in `Contents/Resources/Licenses`. See [qBittorrent licensing](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/COPYING) and the component license files.
 
 To rebuild from the source tar in a new directory, unpack it and run these commands with Xcode selected. The first script verifies the provided sources and downloads the pinned build tools and Qt SDK archives.

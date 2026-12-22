@@ -31,6 +31,8 @@ expect_value "Applications link" "$(readlink "$mount/Applications")" /Applicatio
 test -s "$mount/.background.tiff"
 test -s "$mount/.DS_Store"
 test -s "$app/Contents/Resources/Metadata.appintents/extract.actionsdata"
+cmp LICENSE "$app/Contents/Resources/LICENSE"
+cmp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 test -s "$app/Contents/Resources/Sparkle-LICENSE.txt"
 test -d "$app/Contents/PlugIns/BitwingShare.appex"
 codesign --verify --strict --deep "$app"

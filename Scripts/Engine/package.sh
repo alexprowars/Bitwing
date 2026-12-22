@@ -53,7 +53,7 @@ cat "$lt/"{LICENSE,COPYING} > "$licenses/libtorrent.txt"
 third="$work/qbittorrent/src/base/3rdparty"
 { head -6 "$third/expected.hpp"; head -6 "$third/luabridge/LuaBridge/LuaBridge.h"; tail -26 "$third/lua/include/lua/lua.h"; } > "$licenses/ThirdParty.txt"
 tar -xf "$work/downloads/qtbase-everywhere-src-6.10.3.tar.xz" -C "$licenses" --strip-components=1 qtbase-everywhere-src-6.10.3/LICENSES
-cp "$work/qt/sbom/qtbase-6.10.3.spdx" "$licenses/"
+cp "$work/qt/sbom/"{qtbase,qttranslations}-6.10.3.spdx "$licenses/"
 exe="$contents/MacOS/qbittorrent-nox"
 xcrun strip -S "$exe"
 codesign --force --sign - --timestamp=none "$app"
@@ -72,7 +72,8 @@ archive="BitwingEngine-$version-arm64.zip"
 mv "$stage/$archive" "$output/$archive"
 # Publish only the build recipe and sources, without local account metadata.
 COPYFILE_DISABLE=1 tar --format=ustar --uid 0 --gid 0 --uname root --gname wheel \
-    -cf "$output/BitwingEngine-source.tar" Scripts/Engine/{README.md,build.sh,download.sh,managed.patch,package.sh} \
+    -cf "$output/BitwingEngine-source.tar" LICENSE THIRD_PARTY_NOTICES.md \
+    Scripts/Engine/{README.md,build.sh,download.sh,managed.patch,package.sh} \
     -C "$work/downloads" boost_1_91_0.tar.bz2 libtorrent-rasterbar-2.1.3.tar.gz \
     openssl-3.5.10.tar.gz qbittorrent-5.3.1.tar.gz qtbase-everywhere-src-6.10.3.tar.xz \
     qttranslations-everywhere-src-6.10.3.tar.xz
