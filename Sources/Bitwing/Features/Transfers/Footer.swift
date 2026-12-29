@@ -27,6 +27,13 @@ struct Footer: View {
                     details(level: 0)
                 }
             } else { Spacer() }
+            if let stream = store.playback.stream {
+                separator
+                if store.playback.starting { ProgressView().controlSize(.small) }
+                Button(L("Остановить трансляцию"), systemImage: "stop.circle.fill") { store.playback.stop() }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.tint)
+                    .help(L("Остановить трансляцию «%@»", stream.file.suggestedName))
+            }
             if store.allServers || store.lastSync != nil {
                 separator
                 Button(L("Статистика"), systemImage: "rectangle.bottomthird.inset.filled") { showStatistics.toggle() }

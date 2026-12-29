@@ -4,7 +4,7 @@ import UserNotifications
 import TorrentKit
 
 enum GeneralSection: CaseIterable {
-    case interface, handlers, notifications, media
+    case interface, handlers, notifications, media, playback
 
     private var labels: [String] {
         switch self {
@@ -15,6 +15,7 @@ enum GeneralSection: CaseIterable {
                       "Язык метаданных", "Как в приложении", "Русский", "Английский", "English",
                       "Создавать отдельную папку для фильма", "Добавлять ID TMDB к сезонам и сериям", "ID эпизода"]
         case .handlers: ["Приложение по умолчанию", "Файлы .torrent", "Magnet-ссылки", "Открывать в Bitwing"]
+        case .playback: ["Воспроизведение", "Плеер по умолчанию", "Размер буфера", "IINA", "VLC", "QuickTime Player", "MKV"]
         case .notifications: ["Уведомления", "Уведомлять о завершении загрузки", "Воспроизводить звук",
                               "Показывать название раздачи и сервер", "Проверить уведомления"]
         }
@@ -71,6 +72,7 @@ struct GeneralSettings: View {
             }
         }
         if sections.contains(.media) { TMDBSettings(store: store) }
+        if sections.contains(.playback) { PlaybackSettings() }
         if sections.contains(.handlers) { DefaultHandlers() }
         if sections.contains(.notifications) {
             Section {

@@ -1,6 +1,12 @@
 import SwiftUI
 import TorrentKit
 
+extension SettingsSession {
+    var draftBinding: Binding<PreferenceDraft>? {
+        editor.map { Bindable($0).draft }
+    }
+}
+
 struct SettingsView: View {
     let store: Store
     @Environment(\.dismiss) private var dismiss
@@ -201,7 +207,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        @Bindable var editor = session
         let local = page == Self.general || !query.isEmpty ? GeneralSection.matching(query) : []
         let groups = current ? session.draft.map(visibleGroups) ?? [] : []
         let pluginMatch = !query.isEmpty && (PreferenceField.matches(Self.plugins, query: query) ||
@@ -222,7 +227,7 @@ struct SettingsView: View {
                 if !local.isEmpty {
                     GeneralSettings(store: store, sections: local)
                 }
-                if current, let binding = Binding($editor.draft) {
+                if current, let binding = session.draftBinding {
                     serverSections(groups, binding: binding)
                 }
             }

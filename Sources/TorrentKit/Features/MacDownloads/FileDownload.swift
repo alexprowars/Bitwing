@@ -36,20 +36,25 @@ extension ContentFile {
 }
 
 extension API {
+    func fileRequest(_ file: ContentFile, hash: String) throws -> URLRequest {
+        guard Self.validHash(hash), file.readyForMac else { throw ClientError.files }
+        var request = request("torrents/downloadFile", query: [
+            .init(name: "hash", value: hash),
+            .init(name: "file", value: String(file.index))
+        ])
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        request.setValue(nil, forHTTPHeaderField: "Range")
+        return request
+    }
+
     @concurrent package func downloadFile(
         _ file: ContentFile, hash: String, to target: URL,
         replace: Bool, report: @escaping @Sendable (Int64) -> Void
     ) async throws {
-        guard Self.validHash(hash), file.readyForMac, target.isFileURL, !target.hasDirectoryPath else {
+        guard target.isFileURL, !target.hasDirectoryPath else {
             throw ClientError.files
         }
-        var request = request(
-            "torrents/downloadFile",
-            query: [
-                .init(name: "hash", value: hash),
-                .init(name: "file", value: String(file.index)),
-            ])
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let request = try fileRequest(file, hash: hash)
         // A media transfer can take hours. Keep the short timeout for ordinary API calls.
         let config = session.configuration
         config.timeoutIntervalForResource = 7 * 86400

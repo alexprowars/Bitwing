@@ -33,7 +33,7 @@ struct TorrentChanges: Decodable, Sendable {
     let size, dlspeed, upspeed, downloaded, uploaded: Int64?
     let progress, ratio, ratio_limit: Double?
     let dl_limit, up_limit: Int64?
-    let force_start: Bool?
+    let force_start, seq_dl, f_l_piece_prio: Bool?
     let seeding_time_limit, inactive_seeding_time_limit: Int?
     let share_limits_mode, share_limit_action: String?
     let added_on, completion_on, eta, num_complete, num_incomplete, num_seeds, num_leechs: Int?
@@ -65,6 +65,8 @@ package struct Transfer: Identifiable, Equatable, Sendable {
     package private(set) var totalPeers = -1
 
     package private(set) var forced = false
+    package private(set) var sequential: Bool?
+    package private(set) var firstLast: Bool?
     package private(set) var downloadLimit: Int64 = 0
     package private(set) var uploadLimit: Int64 = 0
     package private(set) var shareLimits = ShareLimits()
@@ -106,6 +108,8 @@ package struct Transfer: Identifiable, Equatable, Sendable {
         progress = patch.progress ?? progress
         ratio = patch.ratio ?? ratio
         forced = patch.force_start ?? forced
+        sequential = patch.seq_dl ?? sequential
+        firstLast = patch.f_l_piece_prio ?? firstLast
         downloadLimit = patch.dl_limit ?? downloadLimit
         uploadLimit = patch.up_limit ?? uploadLimit
         shareLimits.ratio = patch.ratio_limit ?? shareLimits.ratio

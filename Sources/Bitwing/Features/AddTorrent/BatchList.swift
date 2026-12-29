@@ -3,6 +3,7 @@ import TorrentKit
 
 struct BatchList: View {
     let batch: TorrentBatch
+    let duplicates: DuplicateIndex?
     let serverName: String
     let choose: () -> Void
     let review: (UUID) -> Void
@@ -28,6 +29,11 @@ struct BatchList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         caption(entry).font(.caption).lineLimit(2)
+                        if entry.phase == .ready, let draft = entry.draft,
+                           let warning = duplicates?.warning(draft.torrentIDs) {
+                            Label(warning, systemImage: "doc.on.doc").font(.caption)
+                                .foregroundStyle(.orange).lineLimit(1).help(warning)
+                        }
                     }.help(entry.url.lastPathComponent)
                     Spacer(minLength: 4)
                     if entry.phase == .ready, let draft = entry.draft {

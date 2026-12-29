@@ -20,22 +20,26 @@ package enum SearchLink: Equatable, Sendable {
         return url
     }
 
-    var hash: String? {
-        guard case .magnet(let link) = self else { return nil }
+    var hash: String? { hashes.first }
+
+    // A hybrid magnet can advertise both a v1 and a v2 identity in separate xt fields.
+    var hashes: [String] {
+        guard case .magnet(let link) = self else { return [] }
         let items = URLComponents(string: link)?.queryItems ?? []
-        for field in items where field.name.lowercased() == "xt" {
+        return items.compactMap { field in
+            guard field.name.lowercased() == "xt" else { return nil }
             let urn = field.value?.lowercased() ?? ""
             if urn.hasPrefix("urn:btih:") {
                 let value = String(urn.dropFirst(9))
-                if value.count == 40, value.allSatisfy(\.isHexDigit) { return value }
-                if value.count == 32, let hex = Self.base32Hex(value) { return hex }
+                if value.count == 40, API.validHash(value) { return value }
+                if value.utf8.count == 32, let hex = Self.base32Hex(value) { return hex }
             }
             if urn.hasPrefix("urn:btmh:1220") {
                 let value = String(urn.dropFirst(13))
-                if value.count == 64, value.allSatisfy(\.isHexDigit) { return value }
+                if value.count == 64, API.validHash(value) { return value }
             }
+            return nil
         }
-        return nil
     }
 
     private static func base32Hex(_ value: String) -> String? {

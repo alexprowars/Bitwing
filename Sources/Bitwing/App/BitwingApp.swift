@@ -96,6 +96,7 @@ struct BitwingApp: App {
                 }
                 Button(L("Переименовать…")) { store.prepareEdit(.rename) }.disabled(!store.canManage || store.selection.count != 1)
                 Button(L("Ограничения раздачи…")) { store.prepareEdit(.limits) }.disabled(!store.canManage || store.selection.count != 1)
+                DownloadModeToggles(store: store)
                 Divider()
                 Button(L("Перепроверить")) { store.perform(.recheck) }
                     .disabled(!store.canManage || store.selection.isEmpty)

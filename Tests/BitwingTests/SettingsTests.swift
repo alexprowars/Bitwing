@@ -20,7 +20,8 @@ private func settingsDraft() throws -> PreferenceDraft {
     let first = UUID()
     settings.select(a, session: first)
     settings.draft = try settingsDraft()
-    settings.draft?.set("dl_limit", "300")
+    let firstBinding = try #require(settings.draftBinding)
+    firstBinding.wrappedValue.set("dl_limit", "300")
     settings.select(a, session: first)
     #expect(settings.dirty)
     settings.select(b, session: UUID())
@@ -29,6 +30,7 @@ private func settingsDraft() throws -> PreferenceDraft {
     #expect(settings.hasUnsavedChanges)
     settings.draft = try settingsDraft()
     settings.draft?.set("dl_limit", "400")
+    firstBinding.wrappedValue.set("dl_limit", "500")
     settings.select(try settingsConnection("new.invalid", id: a.id), session: UUID())
     #expect(settings.draft == nil)
     settings.select(a, session: UUID())
@@ -40,6 +42,28 @@ private func settingsDraft() throws -> PreferenceDraft {
     #expect(settings.draft == nil)
     settings.select(a, session: UUID())
     #expect(settings.draft == nil)
+}
+
+@Test @MainActor func closingSettingsDetachesBindingsFromTheNextDraft() throws {
+    let settings = SettingsSession()
+    let profile = try settingsConnection("local.invalid")
+    let session = UUID()
+    settings.select(profile, session: session)
+    settings.draft = try settingsDraft()
+    let binding = try #require(settings.draftBinding)
+    binding.wrappedValue.set("dl_limit", "300")
+    #expect(settings.draft?.text("dl_limit") == "300")
+
+    settings.close()
+    #expect(binding.wrappedValue.text("dl_limit") == "300")
+    binding.wrappedValue.set("dl_limit", "400")
+    #expect(settings.draft == nil)
+
+    settings.select(profile, session: session)
+    settings.draft = try settingsDraft()
+    binding.wrappedValue.set("dl_limit", "500")
+    #expect(settings.draft?.text("dl_limit") == "1")
+    #expect(!settings.hasUnsavedChanges)
 }
 
 @Test @MainActor func discardRestoresFieldsAndFoldersWithoutWriting() throws {

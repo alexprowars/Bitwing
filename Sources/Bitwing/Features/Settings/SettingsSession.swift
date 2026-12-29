@@ -5,6 +5,14 @@ import TorrentKit
 /// State owned by the settings window. The queue stays usable while settings are open.
 @MainActor @Observable
 final class SettingsSession {
+    // SwiftUI can still read or write a row after the window closes or the profile changes.
+    // Bind rows to this editor so they keep their own draft when the session detaches it.
+    @MainActor @Observable final class Editor {
+        var draft: PreferenceDraft
+
+        init(_ draft: PreferenceDraft) { self.draft = draft }
+    }
+
     private struct Target: Hashable {
         let id: UUID
         let base: URL
@@ -29,7 +37,11 @@ final class SettingsSession {
     private(set) var applied = false
     private(set) var sentPassword = false
     private(set) var reloadRequired = false
-    var draft: PreferenceDraft?
+    private(set) var editor: Editor?
+    var draft: PreferenceDraft? {
+        get { editor?.draft }
+        set { editor = newValue.map(Editor.init) }
+    }
 
     var dirty: Bool { draft?.changedKeys.isEmpty == false }
     var hasOtherDrafts: Bool { !pending.isEmpty }

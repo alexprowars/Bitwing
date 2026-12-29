@@ -405,6 +405,8 @@ func savesOnlyChangedPreferencesAndChecksServerResponse(_ mode: String) async th
     try await api.manage(.tags(add: [], remove: []), ids: ids)
     try await api.manage(.force(true), ids: ids)
     try await api.manage(.force(false), ids: [second])
+    try await api.manage(.toggle(.sequential), ids: ids)
+    try await api.manage(.toggle(.firstLast), ids: [second])
     try await api.useAlternateLimits(true)
     try await api.useAlternateLimits(false)
     let target = "hashes=" + first + "%7C" + second
@@ -413,6 +415,7 @@ func savesOnlyChangedPreferencesAndChecksServerResponse(_ mode: String) async th
         "createCategory?category=A%2BB", "setCategory?\(target)&category=A%2BB", "setCategory?\(target)&category=",
         "addTags?\(target)&tags=A%20%26%20B%2CC", "removeTags?\(target)&tags=X",
         "setForceStart?\(target)&value=true", "setForceStart?hashes=\(second)&value=false",
+        "toggleSequentialDownload?\(target)", "toggleFirstLastPiecePrio?hashes=\(second)",
         "setSpeedLimitsMode?mode=1", "setSpeedLimitsMode?mode=0"
     ])
 }
@@ -421,6 +424,7 @@ func savesOnlyChangedPreferencesAndChecksServerResponse(_ mode: String) async th
     let api = try fixture("manage/unsafe")
     for ids: Set<String> in [[], ["all"], [first, "all"], ["a|b"]] {
         await #expect(throws: ClientError.selection) { try await api.manage(.force(true), ids: ids) }
+        await #expect(throws: ClientError.selection) { try await api.manage(.toggle(.sequential), ids: ids) }
     }
     await #expect(throws: ClientError.selection) {
         try await api.manage(.rename("new"), ids: [first, second])

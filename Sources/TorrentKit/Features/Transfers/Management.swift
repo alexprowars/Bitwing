@@ -12,9 +12,22 @@ package enum QueueMove: String, CaseIterable, Sendable {
     case top = "topPrio", up = "increasePrio", down = "decreasePrio", bottom = "bottomPrio"
 }
 
+package enum DownloadMode: String, CaseIterable, Sendable {
+    case sequential = "toggleSequentialDownload"
+    case firstLast = "toggleFirstLastPiecePrio"
+
+    package func value(in transfer: Transfer) -> Bool? {
+        switch self {
+        case .sequential: transfer.sequential
+        case .firstLast: transfer.firstLast
+        }
+    }
+}
+
 package enum TransferCommand: Sendable {
     case queue(QueueMove)
     case force(Bool)
+    case toggle(DownloadMode)
     case category(String, create: Bool)
     case replaceTags(Set<String>)
     case tags(add: Set<String>, remove: Set<String>)
@@ -53,6 +66,8 @@ extension API {
             catch ClientError.http(409) { throw TransferFailure.queueDisabled }
         case .force(let state):
             try await post("torrents/setForceStart", fields: targets + [("value", String(state))])
+        case .toggle(let mode):
+            try await post("torrents/" + mode.rawValue, fields: targets)
         case .category(let category, let create):
             guard (!create && category.isEmpty) || TransferCommand.validName(category) else { throw ClientError.selection }
             if create { try await post("torrents/createCategory", fields: [("category", category)]) }

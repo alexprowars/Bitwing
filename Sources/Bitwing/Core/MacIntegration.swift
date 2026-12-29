@@ -13,6 +13,7 @@ final class BitwingDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Store.shared.playback.stop()
         Task {
             await Store.shared.access.backend.shutdown()
             sender.reply(toApplicationShouldTerminate: true)

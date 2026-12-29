@@ -33,10 +33,13 @@ private final class FleetServer: URLProtocol, @unchecked Sendable {
                 {"rid":41,"full_update":true,"server_state":{"dl_info_speed":11471512,"up_info_speed":450000,"queueing":true},
                   "torrents":{
                     "\(identical)":{"name":"Linux Desktop 26.04 ARM64","state":"downloading","progress":0.54,"priority":2,
+                      "seq_dl":true,"f_l_piece_prio":false,
                       "eta":345,"dlspeed":8254112,"added_on":11,"magnet_uri":"magnet:?xt=urn:btih:\(identical)&dn=Desktop%20ARM64"},
                     "\(extra)":{"name":"Server ISO · 64-bit","state":"forcedDL","progress":0.28,"priority":1,"dlspeed":3217400,
+                      "seq_dl":false,"f_l_piece_prio":false,
                       "eta":4270,"added_on":10,"magnet_uri":"magnet:?xt=urn:btih:\(extra)"},
-                    "\(done)":{"name":"Completed ISO","state":"uploading","progress":1,"priority":-1,"added_on":12}}}
+                    "\(done)":{"name":"Completed ISO","state":"uploading","progress":1,"priority":-1,"added_on":12,
+                      "seq_dl":false,"f_l_piece_prio":true}}}
                 """
             case "maindata":
                 output = """
@@ -109,17 +112,46 @@ private final class FleetServer: URLProtocol, @unchecked Sendable {
     #expect(try JSONDecoder().decode(ActivitySnapshot.self, from: bytes) == value)
 }
 
-@Test @MainActor func compactPanelShowsCurrentTransfersAndJumpsToTheSelectedOne() async throws {
+@MainActor private func panelStore() throws -> Store {
     let host = "panel.invalid"
     let profile = try Connection(name: "Vault", base: Connection.address("https://" + host), authentication: .anonymous,
                                  headers: ["X-Profile": host])
     var book = ServerBook()
     book.save(profile, select: true)
-    let store = Store(access: StoreAccess(load: { book }, save: { book = $0 }, api: { profile in
+    return Store(access: StoreAccess(load: { book }, save: { book = $0 }, api: { profile in
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FleetServer.self]
         return API(profile, session: URLSession(configuration: config))
     }))
+}
+
+@Test @MainActor func downloadModeMenuTargetsOnlyUnfinishedTransfersNeedingAChange() async throws {
+    let store = try panelStore()
+    store.launch()
+    for _ in 0..<100 where store.refreshing { try await Task.sleep(for: .milliseconds(10)) }
+    let coordinator = TransferTable.Coordinator(store)
+    let extra = String(repeating: "a", count: 40)
+    let done = String(repeating: "b", count: 40)
+    store.selection = [done]
+    #expect(store.downloadModes.isEmpty)
+    store.selection = [identical, extra, done]
+    let menu = coordinator.menu()
+    let sequential = try #require(menu.item(withTitle: L("Загружать последовательно")))
+    let firstLast = try #require(menu.item(withTitle: L("Скачать сперва крайние части")))
+    #expect(sequential.isEnabled && sequential.state == .mixed)
+    #expect(firstLast.isEnabled && firstLast.state == .off)
+    let item = try #require(sequential.representedObject as? DownloadModeItem)
+    #expect(item.targets(in: store.library, enabled: true) == [extra])
+    #expect(item.targets(in: store.library, enabled: false) == [identical])
+    store.selection = [extra]
+    coordinator.toggleDownloadMode(sequential)
+    #expect(!store.working)
+    store.sheet = .add
+    #expect(coordinator.menu().item(withTitle: sequential.title)?.isEnabled == false)
+}
+
+@Test @MainActor func compactPanelShowsCurrentTransfersAndJumpsToTheSelectedOne() async throws {
+    let store = try panelStore()
     #expect(MenuRates(store).label == "↓ —  ↑ —")
     store.launch()
     for _ in 0..<100 where store.refreshing { try await Task.sleep(for: .milliseconds(10)) }
@@ -131,6 +163,7 @@ private final class FleetServer: URLProtocol, @unchecked Sendable {
     #expect(size.width == 350 && size.height > 200 && size.height < 500)
     store.showSearch()
     let row = try #require(store.menuDownloads.first)
+    let profile = try #require(store.connection)
     store.openTransfer(on: profile, hash: row.id.hash)
     #expect(!store.showingSearch && store.selection == [identical] && store.canMove)
     store.sort = RowSort(column: .queue, ascending: true)

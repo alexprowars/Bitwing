@@ -35,6 +35,13 @@ actor LocalBackend {
         return try await task.value
     }
 
+    // Read-only background checks must not install or launch an inactive engine.
+    func runningPort(for server: Connection) throws -> UInt16 {
+        guard !quitting, starting[server.id] == nil, let current = running[server.id],
+              current.process.isRunning else { throw CancellationError() }
+        return current.port
+    }
+
     func port(for server: Connection, progress: Progress? = nil) async throws -> UInt16 {
         try Task.checkCancellation()
         guard server.isLocal, !quitting, !forgotten.contains(server.id) else { throw CancellationError() }

@@ -8,6 +8,7 @@ struct ContentTable: View {
     let enabled: Bool
     var preview = false
     var local = false
+    var play: ((ContentFile, URL?) -> Void)?
     var rename: ((FileNode) -> Void)?
     var download: (([ContentFile]) -> Void)?
     let setPriority: (Set<Int>, FilePriority) -> Void
@@ -44,6 +45,22 @@ struct ContentTable: View {
             }
             .tableStyle(.inset(alternatesRowBackgrounds: true))
             .contextMenu(forSelectionType: String.self) { ids in
+                if let file = video(ids) {
+                    playButton(file)
+                    Menu(L("Открыть в…")) {
+                        ForEach(VideoPlayer.installed, id: \.self) { player in
+                            Button(player.title) { play?(file, player.application) }
+                        }
+                        Divider()
+                        Button(L("Другое приложение…")) {
+                            let panel = NSOpenPanel()
+                            panel.directoryURL = URL(filePath: "/Applications")
+                            panel.allowedContentTypes = [.applicationBundle]
+                            if panel.runModal() == .OK, let app = panel.url { play?(file, app) }
+                        }
+                    }.disabled(!enabled || !file.readyForMac)
+                    Divider()
+                }
                 if !ids.isEmpty { priorities(ids, in: tree) }
                 if let download, !ids.isEmpty { downloadButton(download, ids, tree) }
                 if let rename, ids.count == 1, let id = ids.first, let node = find(id, in: tree) {
@@ -64,6 +81,7 @@ struct ContentTable: View {
                     Text(L("Выбрано файлов — %@", FileNode.indices(in: tree, selected: selection).count))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    if let file = video(selection) { playButton(file) }
                     if let download { downloadButton(download, selection, tree) }
                     Menu(L("Приоритет выбранных")) { priorities(selection, in: tree) }
                         .fixedSize().disabled(!enabled)
@@ -99,6 +117,19 @@ struct ContentTable: View {
             }
             .controlSize(.small).disabled(!enabled).accessibilityLabel(L("Приоритет — %@", node.name))
         }.width(min: 137, ideal: preview ? 140 : 158)
+    }
+
+    private func video(_ ids: Set<String>) -> ContentFile? {
+        guard !local, play != nil, ids.count == 1, let id = ids.first,
+              let file = files.first(where: { id == "file:\($0.index)" }),
+              file.size > 0, file.videoMIME != nil else { return nil }
+        return file
+    }
+
+    private func playButton(_ file: ContentFile) -> some View {
+        Button(L("Воспроизвести"), systemImage: "play.fill") { play?(file, nil) }
+            .disabled(!enabled || !file.readyForMac)
+            .help(file.readyForMac ? L("Воспроизвести с сервера") : L("Выберите полностью загруженные файлы."))
     }
 
     private func downloadButton(_ save: @escaping ([ContentFile]) -> Void, _ ids: Set<String>, _ tree: [FileNode]) -> some View {

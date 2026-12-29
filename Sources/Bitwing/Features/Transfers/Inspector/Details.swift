@@ -90,7 +90,10 @@ private struct Inspector: View {
                 case .peers(let rows): PeerTable(rows: rows)
                 case .seeds(let rows): WebSeedTable(rows: rows, api: api, hash: item.id, refresh: { retry += 1 })
                 case .files(let files, let version):
-                    ContentTable(files: files, enabled: store.canManage && revision == version, local: api.isLocal, rename: { node in
+                    ContentTable(files: files, enabled: store.canManage && revision == version, local: api.isLocal, play: { file, app in
+                        guard session == store.sessionID, revision == version else { return }
+                        store.playback.play(file, hash: item.id, store: store, application: app)
+                    }, rename: { node in
                         guard session == store.sessionID, store.selection == [item.id], revision == version else { return }
                         store.prepareEdit(.path(node))
                     }, download: { selected in

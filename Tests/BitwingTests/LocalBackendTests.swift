@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -143,6 +144,31 @@ import TorrentKit
         _ = try await client.add(.file(torrent), options: options)
         let item = try await stoppedItem(client)
         try #require(item?.name == "sample.bin")
+        let id = try #require(item?.id)
+        func waitForRefresh() async throws {
+            for _ in 0..<100 where store.working || store.refreshing {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try #require(store.online && !store.working && !store.refreshing && store.commandError == nil)
+        }
+        store.refresh()
+        try await waitForRefresh()
+        store.selection = [id]
+        _ = NSApplication.shared
+        let coordinator = TransferTable.Coordinator(store)
+        for mode in DownloadMode.allCases {
+            for enabled in [true, false] {
+                let menu = coordinator.menu()
+                let toggle = try #require(menu.item(withTitle: mode.title))
+                try #require(toggle.isEnabled && toggle.state == (enabled ? .off : .on))
+                menu.performActionForItem(at: menu.index(of: toggle))
+                try #require(store.working, "Expected \(mode) command to start")
+                try await waitForRefresh()
+                let updated = try #require(store.library.items[id])
+                #expect(updated.isStopped)
+                try #require(mode.value(in: updated) == enabled, "Expected \(mode) to be \(enabled)")
+            }
+        }
         await backend.shutdown()
         #expect(try !String(contentsOf: settings, encoding: .utf8).contains("qbt_"))
         // Simulate an offline relaunch with no source archive and concurrent consumers.
@@ -158,6 +184,10 @@ import TorrentKit
         #expect(PreferenceDraft(prefs).text("web_ui_port").isEmpty)
         let restoredItem = try await stoppedItem(api)
         #expect(restoredItem?.id == item?.id)
+        // Use the remote profile code path against the isolated, loopback-only engine.
+        let nas = try Connection(base: #require(URL(string: "http://127.0.0.1:\(p1)")),
+                                 authentication: connection.authentication, allowHTTP: true)
+        try await verifyRemotePlayback(API(nas), downloads: downloads)
         await second.forget(server.id)
         #expect(try !String(contentsOf: settings, encoding: .utf8).contains("qbt_"))
         do { _ = try await api.version(); Issue.record("Forgotten backend restarted") }

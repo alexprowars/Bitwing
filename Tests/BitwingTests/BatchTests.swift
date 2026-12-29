@@ -120,6 +120,21 @@ private struct Files {
     #expect(BatchServer.submissions.withLock { $0["ordered.invalid"] } == ["b/1,1/true", "a/7,0/true"])
 }
 
+@Test @MainActor func duplicatesCanBeDeselectedWithoutLosingTheRestOfTheBatch() async throws {
+    let files = try Files()
+    defer { try? FileManager.default.removeItem(at: files.directory) }
+    let batch = TorrentBatch()
+    batch.append(Array(files.urls.prefix(3)), authorized: true)
+    try await batch.prepare(using: files.api("duplicates.invalid"))
+    let index = DuplicateIndex(servers: [.init(name: "NAS", ids: [String(repeating: "a", count: 40)])])
+    let matches = batch.duplicateSelections(in: index)
+    #expect(matches == [batch.entries[0].id])
+    #expect(batch.entries[2].phase == .duplicate)
+    batch.deselect(Set(matches))
+    #expect(batch.duplicateSelections(in: index).isEmpty)
+    #expect(batch.canSubmit && batch.count == 1 && batch.entries[1].selected)
+}
+
 @Test @MainActor func batchNeverReplaysAcceptedOrUnconfirmedAdds() async throws {
     let files = try Files()
     defer { try? FileManager.default.removeItem(at: files.directory) }

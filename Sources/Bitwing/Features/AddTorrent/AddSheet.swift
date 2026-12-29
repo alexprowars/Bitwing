@@ -35,6 +35,7 @@ struct AddSheet: View {
     @State private var requestedURL: URL?
     @State private var incoming: URL?
     @State private var batch = TorrentBatch()
+    @State private var duplicates: DuplicateIndex?
     @State private var media: MediaFlow?
     private var offerMedia: Bool { store.metadata.enabled && (batch.active || draft != nil) }
 
@@ -49,8 +50,17 @@ struct AddSheet: View {
         return [MediaInput(id: requestID, name: draft.name, files: draft.files)]
     }
     private var selectedBytes: Int64? { batch.active ? batch.bytes : draft?.selectedBytes }
+    private var duplicateRequest: UUID? {
+        guard client != nil, source != nil || (batch.active && batch.authorized) else { return nil }
+        return connectionID
+    }
+
+    private var torrentIDs: Set<String> {
+        (draft?.torrentIDs ?? []).union(source?.torrentIDs ?? [])
+    }
+
     private var ready: Bool {
-        guard client != nil, !loadingDefaults, !loading, options.validationError == nil else { return false }
+        guard client != nil, duplicates != nil, !loadingDefaults, !loading, options.validationError == nil else { return false }
         if batch.active { return batch.canSubmit }
         return source != nil && (withoutPreview || (draft?.selectedCount ?? 0) > 0)
     }
@@ -130,7 +140,10 @@ struct AddSheet: View {
                     }.id(showLimits)
                 }.frame(width: 340)
                 Divider()
-                filePane.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(alignment: .leading, spacing: 8) {
+                    if duplicateRequest != nil { duplicateNotice }
+                    filePane.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }.frame(height: min(558, max(320, (NSScreen.main?.visibleFrame.height ?? 800) - 260)))
             Divider()
             HStack(spacing: 10) {
@@ -215,6 +228,13 @@ struct AddSheet: View {
             if let client, batch.active { await batch.prepare(using: client) }
         }
         .task(id: connectionID) { [connectionID] in await connect(connectionID) }
+        .task(id: duplicateRequest) { [duplicateRequest] in
+            duplicates = nil
+            guard let duplicateRequest, let client else { return }
+            let result = await DuplicateIndex.load(store: store, target: server, client: client)
+            guard !Task.isCancelled, self.duplicateRequest == duplicateRequest else { return }
+            duplicates = result
+        }
         .task(id: requestID) { [requestID] in await loadPreview(requestID) }
         .task(id: disk) { [disk] in
             guard let client, !loadingDefaults else { return }
@@ -240,6 +260,7 @@ struct AddSheet: View {
 
     private func prepareConnection() {
         client = nil
+        duplicates = nil
         snapshot = nil
         categories = [:]
         tags = []
@@ -325,10 +346,43 @@ struct AddSheet: View {
                 get: { options.queueTop }, set: { editedQueue = true; options.queueTop = $0 }
             ))
                 .help(L("Действует, если на сервере включена очередь торрентов."))
-            Toggle(L("Загрузить последовательно"), isOn: $options.sequential)
-            Toggle(L("Скачать сперва крайние части"), isOn: $options.firstLast)
+            Toggle(DownloadMode.sequential.title, isOn: $options.sequential)
+            Toggle(DownloadMode.firstLast.title, isOn: $options.firstLast)
             ExtraDownloadOptions(options: $options)
         }.toggleStyle(.checkbox)
+    }
+
+    @ViewBuilder private var duplicateNotice: some View {
+        if let duplicates {
+            if !batch.active || batch.reviewID != nil {
+                if let warning = duplicates.warning(batch.reviewDraft?.torrentIDs ?? torrentIDs) {
+                    Label(warning, systemImage: "doc.on.doc.fill")
+                        .font(.callout).foregroundStyle(.orange).lineLimit(2).help(warning)
+                }
+            } else if batch.waiting == 0 {
+                let selected = batch.duplicateSelections(in: duplicates)
+                if !selected.isEmpty {
+                    HStack {
+                        Label(L("Выбрано дубликатов — %@", selected.count), systemImage: "doc.on.doc.fill")
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button(L("Снять отметки с дубликатов")) {
+                            batch.deselect(Set(selected))
+                        }
+                    }.font(.callout)
+                }
+            }
+            if !duplicates.unchecked.isEmpty {
+                let message = L("Не проверены подключения — %@", duplicates.unchecked.joined(separator: ", "))
+                Label(message, systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(message)
+            }
+        } else {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(L("Проверяю дубликаты…")).font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder private var filePane: some View {
@@ -348,7 +402,7 @@ struct AddSheet: View {
                 }.controlSize(.large).buttonStyle(.glassProminent)
             }
         } else if batch.active && batch.reviewID == nil {
-            BatchList(batch: batch, serverName: store.servers.displayName(server), choose: choose) { id in
+            BatchList(batch: batch, duplicates: duplicates, serverName: store.servers.displayName(server), choose: choose) { id in
                 filter = ""
                 batch.reviewID = id
             }
@@ -520,6 +574,14 @@ struct AddSheet: View {
             defer { submitting = false }
             if !confirmed {
                 var warnings = [String]()
+                if let duplicates {
+                    if batch.active {
+                        let count = batch.duplicateSelections(in: duplicates).count
+                        if count > 0 { warnings.append(L("Выбрано дубликатов — %@", count)) }
+                    } else if let warning = duplicates.warning(torrentIDs) {
+                        warnings.append(warning)
+                    }
+                }
                 if options.limits.isDestructive {
                     warnings.append(L("При достижении лимита сервер выполнит удаление."))
                 }

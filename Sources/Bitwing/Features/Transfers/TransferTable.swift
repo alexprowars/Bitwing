@@ -325,6 +325,16 @@ struct TransferTable: NSViewRepresentable {
             }
             add(L("Переименовать…"), "pencil", #selector(rename), store.canManage && store.selection.count == 1)
             add(L("Ограничения раздачи…"), "speedometer", #selector(limits), store.canManage && store.selection.count == 1)
+            let modes = store.downloadModes
+            if !modes.isEmpty { menu.addItem(.separator()) }
+            for option in modes {
+                let item = NSMenuItem(title: option.mode.title, action: #selector(toggleDownloadMode(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = option
+                item.state = option.state
+                item.isEnabled = store.canChangeDownloadModes
+                menu.addItem(item)
+            }
             menu.addItem(.separator())
             add(L("Перепроверить"), "checkmark.shield", #selector(recheck), store.canManage)
             add(L("Обновить трекеры"), "arrow.clockwise", #selector(reannounce), store.canManage)
@@ -341,6 +351,10 @@ struct TransferTable: NSViewRepresentable {
 
         @objc func moveQueue(_ sender: NSMenuItem) {
             if let name = sender.representedObject as? String, let move = QueueMove(rawValue: name) { store.move(move) }
+        }
+        @objc func toggleDownloadMode(_ sender: NSMenuItem) {
+            guard let item = sender.representedObject as? DownloadModeItem else { return }
+            store.setDownloadMode(item, enabled: item.state != .on)
         }
         @objc func copyMagnets() { store.copyMagnets() }
         @objc func exportFiles() { store.chooseExportDestination() }

@@ -87,6 +87,12 @@ final class TorrentBatch {
         }
     }
 
+    func deselect(_ ids: Set<UUID>) {
+        for index in entries.indices where entries[index].phase == .ready && ids.contains(entries[index].id) {
+            entries[index].included = false
+        }
+    }
+
     func setPriority(_ priority: FilePriority, indices: Set<Int>) {
         guard let index = entries.firstIndex(where: { $0.id == reviewID && $0.phase == .ready }) else { return }
         entries[index].draft?.setPriority(priority, indices: indices)
@@ -96,7 +102,10 @@ final class TorrentBatch {
     func prepare(using api: API) async {
         guard authorized && !sending else { return }
         let token = revision
-        var known = Set(entries.compactMap { ($0.phase == .ready || $0.phase == .accepted || $0.phase == .uncertain) ? $0.draft?.source : nil })
+        var known = Set<String>()
+        for entry in entries where entry.phase == .ready || entry.phase == .accepted || entry.phase == .uncertain {
+            if let draft = entry.draft { known.formUnion(draft.torrentIDs) }
+        }
         for index in entries.indices where entries[index].phase == .waiting {
             guard !Task.isCancelled, token == revision else { return }
             do {
@@ -104,10 +113,11 @@ final class TorrentBatch {
                 guard !Task.isCancelled, token == revision else { return }
                 guard var draft = try await api.preview(input) else { throw ClientError.metadata }
                 guard !Task.isCancelled, token == revision else { return }
-                if !known.insert(draft.source).inserted {
+                if !known.isDisjoint(with: draft.torrentIDs) {
                     entries[index].phase = .duplicate
                     continue
                 }
+                known.formUnion(draft.torrentIDs)
                 if let old = entries[index].draft { draft.restoreSelection(from: old) }
                 entries[index].draft = draft
                 entries[index].phase = .ready

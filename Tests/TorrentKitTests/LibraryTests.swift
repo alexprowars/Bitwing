@@ -21,6 +21,20 @@ private func delta(_ s: String) throws -> Changes {
     #expect(library.items.isEmpty && library.freeSpace == nil)
 }
 
+@Test func downloadModesFollowIndependentServerUpdates() throws {
+    var library = Library()
+    try library.apply(delta(#"{"rid":1,"full_update":true,"torrents":{"a":{"seq_dl":true,"f_l_piece_prio":false}}}"#))
+    #expect(library.items["a"]?.sequential == true)
+    #expect(library.items["a"]?.firstLast == false)
+    try library.apply(delta(#"{"rid":2,"torrents":{"a":{"f_l_piece_prio":true}}}"#))
+    #expect(library.items["a"]?.sequential == true)
+    try library.apply(delta(#"{"rid":3,"torrents":{"a":{"seq_dl":false}}}"#))
+    #expect(library.items["a"]?.sequential == false)
+    #expect(library.items["a"]?.firstLast == true)
+    try library.apply(delta(#"{"rid":4,"full_update":true,"torrents":{"a":{"name":"A"}}}"#))
+    #expect(library.items["a"]?.sequential == nil && library.items["a"]?.firstLast == nil)
+}
+
 @Test func filterStates() throws {
     var library = Library()
     try library.apply(delta(#"{"rid":1,"full_update":true,"torrents":{"a":{"name":"Test","state":"stalledUP","progress":1,"tags":"linux, iso","category":"Test"},"b":{"state":"forcedDL","dlspeed":1200}}}"#))

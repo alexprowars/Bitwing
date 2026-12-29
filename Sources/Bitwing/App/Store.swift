@@ -86,6 +86,7 @@ final class Store {
 
     let searches = SearchWorkspace()
     let localDownloads = LocalDownloads()
+    let playback = PlaybackManager()
     private(set) var history = SpeedHistory()
     private(set) var tool: LibraryTool?
     var showingSearch: Bool {
@@ -126,7 +127,12 @@ final class Store {
     }
 
     private(set) var servers = ServerBook() {
-        didSet { searches.synchronize(servers, access: access) }
+        didSet {
+            searches.synchronize(servers, access: access)
+            if let stream = playback.stream, !servers.profiles.contains(where: stream.isBound) {
+                playback.stop()
+            }
+        }
     }
     private(set) var sessionID = UUID()
     private(set) var fileRevision = 0
@@ -379,17 +385,18 @@ final class Store {
     func refresh() { for source in sources { source.poll(immediately: true) } }
 
     // One sync stream per connection. A manual refresh invalidates any late answer.
-    private func poll(immediately: Bool) {
+    private func poll(immediately: Bool, until confirmed: ((Library) -> Bool)? = nil) {
         polling?.cancel()
         guard let api else { return }
         refreshing = immediately
         polling = Task { [weak self] in
             var full = immediately
-            var delay = immediately ? 0 : 3
+            var delay: Duration = immediately ? .zero : .seconds(3)
+            var followUps = 0
             var retryDelay = 4
             while !Task.isCancelled {
-                if delay > 0 {
-                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                if delay > .zero {
+                    do { try await Task.sleep(for: delay) } catch { return }
                 }
                 guard let self, !Task.isCancelled else { return }
                 do {
@@ -411,10 +418,17 @@ final class Store {
                     }
                     try Task.checkCancellation()
                     self.accept(patch)
-                    self.refreshing = false
                     full = false
                     retryDelay = 4
-                    delay = 3
+                    // qBittorrent's first snapshot after a toggle can still contain the old flags.
+                    // Keep the controls disabled during a few quick reads. Never repeat the POST.
+                    if self.refreshing, let confirmed, followUps < 4, !confirmed(self.library) {
+                        followUps += 1
+                        delay = .milliseconds(followUps * 300)
+                        continue
+                    }
+                    self.refreshing = false
+                    delay = .seconds(3)
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.online = false
@@ -424,7 +438,7 @@ final class Store {
                     if let failure = error as? ClientError, !failure.retryable { return }
                     if error is EngineError { return }
                     full = true
-                    delay = retryDelay
+                    delay = .seconds(retryDelay)
                     retryDelay = min(60, retryDelay * 2)
                 }
             }
@@ -478,6 +492,35 @@ final class Store {
         execute(.force(value), ids: targets)
     }
 
+    var canChangeDownloadModes: Bool { canManage && !allServers && !refreshing }
+
+    var downloadModes: [DownloadModeItem] {
+        guard !allServers else { return [] }
+        let downloads = selected.filter { !$0.isComplete }
+        guard !downloads.isEmpty else { return [] }
+        return DownloadMode.allCases.compactMap { mode in
+            let values = downloads.compactMap { mode.value(in: $0) }
+            guard values.count == downloads.count else { return nil }
+            return DownloadModeItem(mode: mode, session: sessionID, ids: selection, values: Set(values))
+        }
+    }
+
+    func setDownloadMode(_ item: DownloadModeItem, enabled: Bool) {
+        guard let api, canChangeDownloadModes, sessionID == item.session, selection == item.ids else { return }
+        // A sync can arrive while the menu is open.
+        let mode = item.mode
+        let targets = item.targets(in: library, enabled: enabled)
+        guard !targets.isEmpty else { return }
+        runCommand(until: { library in
+            targets.allSatisfy { id in
+                guard let transfer = library.items[id], !transfer.isComplete else { return true }
+                return mode.value(in: transfer) == enabled
+            }
+        }) {
+            try await api.manage(.toggle(mode), ids: targets)
+        }
+    }
+
     var queueIssue: String? {
         guard canManage, !allServers, !selection.isEmpty else { return nil }
         if library.queueingEnabled == false { return L("Очередь отключена на сервере") }
@@ -522,12 +565,18 @@ final class Store {
         }
     }
 
-    private func runCommand(_ operation: @escaping @MainActor () async throws -> Void) {
+    private func runCommand(until confirmed: ((Library) -> Bool)? = nil,
+                            _ operation: @escaping @MainActor () async throws -> Void) {
         working = true
         Task {
-            defer { working = false; refresh() }
-            do { try await operation() }
-            catch { commandError = Self.describe(error) }
+            defer { working = false }
+            do {
+                try await operation()
+                if let confirmed { poll(immediately: true, until: confirmed) } else { refresh() }
+            } catch {
+                commandError = Self.describe(error)
+                refresh()
+            }
         }
     }
 
